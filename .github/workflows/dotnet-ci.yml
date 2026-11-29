@@ -2,7 +2,7 @@ name: Native .NET CI
 
 on:
   push:
-    branches: [main, feat/native-avalonia]
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
