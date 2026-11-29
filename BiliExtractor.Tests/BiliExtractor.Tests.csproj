@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BiliExtractor.Core\BiliExtractor.Core.csproj" />
+    <ProjectReference Include="..\BiliExtractor.Desktop\BiliExtractor.Desktop.csproj" />
   </ItemGroup>
 
 </Project>
