@@ -437,20 +437,29 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
 
     private static void DeleteIfExists(string path)
     {
-        try
+        for (var attempt = 0; attempt < 4; attempt++)
         {
-            if (File.Exists(path))
+            try
             {
-                File.Delete(path);
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+
+                return;
             }
-        }
-        catch (IOException)
-        {
-            // 进程仍占用时由上层重试或系统清理
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // 同上
+            catch (Exception) when (attempt < 3)
+            {
+                Thread.Sleep(100);
+            }
+            catch (IOException)
+            {
+                return;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return;
+            }
         }
     }
 }

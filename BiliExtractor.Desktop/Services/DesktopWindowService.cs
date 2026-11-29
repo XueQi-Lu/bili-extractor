@@ -22,6 +22,10 @@ public interface IDesktopWindowService
 
     void OpenFile(string path);
 
+    bool TryOpenFile(string path, out string? error);
+
+    bool TryOpenDirectory(string path, out string? error);
+
     void OpenUrl(string url);
 }
 
@@ -103,6 +107,82 @@ public sealed class DesktopWindowService : IDesktopWindowService
         }
 
         OpenFolder(path);
+    }
+
+    public bool TryOpenFile(string path, out string? error)
+    {
+        error = null;
+
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            error = "任务没有可用的文件路径。";
+            return false;
+        }
+
+        if (!File.Exists(path))
+        {
+            error = "文件不存在，可能已被移动或删除。";
+            return false;
+        }
+
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                StartProcess("explorer.exe", "/select," + path);
+            }
+            else
+            {
+                TryOpenDirectory(Path.GetDirectoryName(path) ?? Environment.CurrentDirectory, out error);
+            }
+
+            return error is null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            error = $"无法打开文件：{ex.Message}";
+            return false;
+        }
+    }
+
+    public bool TryOpenDirectory(string path, out string? error)
+    {
+        error = null;
+
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            error = "任务没有可用的保存目录。";
+            return false;
+        }
+
+        if (!Directory.Exists(path))
+        {
+            error = "保存目录不存在，可能已被移动或删除。";
+            return false;
+        }
+
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                StartProcess("explorer.exe", path);
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                StartProcess("open", path);
+            }
+            else
+            {
+                StartProcess("xdg-open", path);
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            error = $"无法打开目录：{ex.Message}";
+            return false;
+        }
     }
 
     public void OpenUrl(string url) => StartProcess(url);

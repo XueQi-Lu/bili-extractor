@@ -162,6 +162,41 @@ public class DownloadEngineTests
     }
 
     [Fact]
+    public async Task DirectoryAtTargetPath_IsTreatedAsConflict()
+    {
+        var directory = NewTempDirectory();
+        var conflictingDirectory = Path.Combine(directory, "标题 [720P].mp4");
+        Directory.CreateDirectory(conflictingDirectory);
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = new ImmediateDownloader { Content = "new" },
+                Muxer = new FakeMuxer(),
+                MaxRetries = 0,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            var task = engine.Enqueue(DownloadRequest.Video(
+                "标题",
+                "720P",
+                "https://cdn.example/directory-conflict.mp4"));
+
+            var finished = await WaitAsync(engine, task);
+
+            Assert.Equal(DownloadStatus.Completed, finished.Status);
+            Assert.Equal("标题 [720P] (1).mp4", finished.FileName);
+            Assert.True(Directory.Exists(conflictingDirectory));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
     public async Task FilenameConflict_AppendsSequenceSuffix()
     {
         var directory = NewTempDirectory();
@@ -289,6 +324,41 @@ public class DownloadEngineTests
             Assert.Equal("视频 - 封面.jpg", cover.FileName);
             Assert.True(audio.Status == DownloadStatus.Completed, audio.ErrorMessage);
             Assert.True(cover.Status == DownloadStatus.Completed, cover.ErrorMessage);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task FailedTask_PreservesBiliErrorKind()
+    {
+        var directory = NewTempDirectory();
+        var downloader = new FailingDownloader(
+            () => new BiliException(BiliErrorKind.Network, "模拟网络中断"));
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = downloader,
+                Muxer = new FakeMuxer(),
+                MaxRetries = 0,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            var task = engine.Enqueue(DownloadRequest.Video(
+                "错误种类",
+                "720P",
+                "https://cdn.example/error-kind.mp4"));
+
+            var finished = await WaitAsync(engine, task);
+
+            Assert.Equal(DownloadStatus.Failed, finished.Status);
+            Assert.Equal(BiliErrorKind.Network, finished.ErrorKind);
+            Assert.Equal("模拟网络中断", finished.ErrorMessage);
         }
         finally
         {

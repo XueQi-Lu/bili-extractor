@@ -139,10 +139,6 @@
                                     Command="{Binding ClearInputCommand}"
                                     Classes="text"
                                     AutomationProperties.Name="清空" AutomationProperties.AutomationId="ClearButton" />
-                            <Button Content="取消全部"
-                                    Command="{Binding CancelAllCommand}"
-                                    Classes="text"
-                                    AutomationProperties.Name="取消全部" AutomationProperties.AutomationId="CancelAllButton" />
                         </StackPanel>
                         <StackPanel Grid.Column="1"
                                     Orientation="Horizontal"
@@ -195,7 +191,7 @@
 
             <Grid Grid.Row="1" Margin="0,16,0,0" ColumnDefinitions="3*,2*">
                 <Border Grid.Column="0" Classes="card" Margin="0,0,8,0">
-                    <Grid RowDefinitions="Auto,*">
+                    <Grid RowDefinitions="Auto,Auto,*">
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <PathIcon Data="{StaticResource IconMovie}" Classes="icon primary" />
@@ -206,7 +202,39 @@
                             </Border>
                         </Grid>
 
-                        <StackPanel Grid.Row="1"
+                        <Border Grid.Row="1"
+                                Classes="panel"
+                                Padding="10,7"
+                                Margin="0,8,0,0"
+                                IsVisible="{Binding HasMultipleParsedItems}">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding ParsedSelectionSummary}"
+                                           Classes="caption"
+                                           VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                                    <Button Content="全选"
+                                            Command="{Binding SelectAllParsedCommand}"
+                                            Classes="text compact"
+                                            FontSize="12"
+                                            AutomationProperties.Name="全选解析结果"
+                                            AutomationProperties.AutomationId="SelectAllParsedButton" />
+                                    <Button Content="全不选"
+                                            Command="{Binding SelectNoneParsedCommand}"
+                                            Classes="text compact"
+                                            FontSize="12"
+                                            AutomationProperties.Name="全不选解析结果"
+                                            AutomationProperties.AutomationId="SelectNoneParsedButton" />
+                                    <Button Content="反选"
+                                            Command="{Binding SelectInvertParsedCommand}"
+                                            Classes="text compact"
+                                            FontSize="12"
+                                            AutomationProperties.Name="反选解析结果"
+                                            AutomationProperties.AutomationId="SelectInvertParsedButton" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Grid.Row="2"
                                     VerticalAlignment="Center"
                                     HorizontalAlignment="Center"
                                     Spacing="8"
@@ -221,7 +249,7 @@
                                        TextWrapping="Wrap" />
                         </StackPanel>
 
-                        <ScrollViewer Grid.Row="1"
+                        <ScrollViewer Grid.Row="2"
                                       Margin="0,12,0,0"
                                       VerticalScrollBarVisibility="Auto"
                                       IsVisible="{Binding HasParsedItems}">
@@ -244,7 +272,10 @@
                                                                    FontWeight="SemiBold"
                                                                    TextWrapping="Wrap"
                                                                    ToolTip.Tip="{Binding Title}" />
-                                                        <TextBlock Text="{Binding InfoText}" Classes="caption" />
+                                                        <TextBlock Text="{Binding InfoText}"
+                                                                   Classes="caption"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   ToolTip.Tip="{Binding InfoText}" />
                                                     </StackPanel>
                                                     <Button Grid.Column="2"
                                                             Content="{Binding AddButtonText}"
@@ -316,10 +347,17 @@
                                                                        FontSize="12"
                                                                        FontWeight="SemiBold"
                                                                        VerticalAlignment="Center" />
-                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                                                            <StackPanel Grid.Column="1"
+                                                                    Orientation="Horizontal"
+                                                                    Spacing="2"
+                                                                    IsVisible="{Binding ShowEpisodeBatchActions}">
                                                                 <Button Classes="text compact"
                                                                         Content="全选"
                                                                         Command="{Binding SelectAllCommand}"
+                                                                        FontSize="12" />
+                                                                <Button Classes="text compact"
+                                                                        Content="全不选"
+                                                                        Command="{Binding SelectNoneCommand}"
                                                                         FontSize="12" />
                                                                 <Button Classes="text compact"
                                                                         Content="反选"
@@ -374,36 +412,89 @@
                 </Border>
 
                 <Border Grid.Column="1" Classes="card" Margin="8,0,0,0">
-                    <Grid RowDefinitions="Auto,*">
+                    <Grid RowDefinitions="Auto,Auto,*">
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <PathIcon Data="{StaticResource IconDownload}" Classes="icon primary" />
                                 <TextBlock Text="{Binding TaskHeader}" Classes="section" VerticalAlignment="Center" />
                             </StackPanel>
-                            <Border Grid.Column="1" Classes="chip">
-                                <TextBlock Text="按加入顺序" Classes="caption" />
-                            </Border>
                         </Grid>
 
-                        <StackPanel Grid.Row="1"
+                        <StackPanel Grid.Row="1" Margin="0,8,0,0" Spacing="6">
+                            <TextBlock Text="{Binding TaskStatsText}" Classes="caption" TextWrapping="Wrap" />
+                            <WrapPanel Orientation="Horizontal">
+                                <RadioButton Classes="segment compact"
+                                             GroupName="queue-filter"
+                                             Content="全部"
+                                             IsChecked="{Binding IsQueueFilterAll}"
+                                             Margin="0,0,2,4"
+                                             AutomationProperties.Name="筛选全部"
+                                             AutomationProperties.AutomationId="QueueFilterAll" />
+                                <RadioButton Classes="segment compact"
+                                             GroupName="queue-filter"
+                                             Content="下载中"
+                                             IsChecked="{Binding IsQueueFilterActive}"
+                                             Margin="0,0,2,4"
+                                             AutomationProperties.Name="筛选下载中"
+                                             AutomationProperties.AutomationId="QueueFilterActive" />
+                                <RadioButton Classes="segment compact"
+                                             GroupName="queue-filter"
+                                             Content="已完成"
+                                             IsChecked="{Binding IsQueueFilterCompleted}"
+                                             Margin="0,0,2,4"
+                                             AutomationProperties.Name="筛选已完成"
+                                             AutomationProperties.AutomationId="QueueFilterCompleted" />
+                                <RadioButton Classes="segment compact"
+                                             GroupName="queue-filter"
+                                             Content="失败"
+                                             IsChecked="{Binding IsQueueFilterFailed}"
+                                             Margin="0,0,2,4"
+                                             AutomationProperties.Name="筛选失败"
+                                             AutomationProperties.AutomationId="QueueFilterFailed" />
+                                <Button Content="全部取消"
+                                        Command="{Binding CancelAllCommand}"
+                                        Classes="text compact"
+                                        IsVisible="{Binding HasActiveTasks}"
+                                        Margin="4,0,2,4"
+                                        AutomationProperties.Name="全部取消"
+                                        AutomationProperties.AutomationId="CancelAllButton" />
+                                <Button Content="清理已完成"
+                                        Command="{Binding ClearCompletedCommand}"
+                                        Classes="text compact"
+                                        IsVisible="{Binding HasCompletedTasks}"
+                                        Margin="0,0,2,4"
+                                        AutomationProperties.Name="清理已完成任务"
+                                        AutomationProperties.AutomationId="ClearCompletedButton" />
+                                <Button Content="清理失败"
+                                        Command="{Binding ClearFailedCommand}"
+                                        Classes="text compact"
+                                        IsVisible="{Binding HasFailedTasks}"
+                                        Margin="0,0,2,4"
+                                        AutomationProperties.Name="清理失败任务"
+                                        AutomationProperties.AutomationId="ClearFailedButton" />
+                            </WrapPanel>
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="2"
                                     VerticalAlignment="Center"
                                     HorizontalAlignment="Center"
                                     Spacing="8"
-                                    IsVisible="{Binding HasNoTasks}">
+                                    IsVisible="{Binding HasNoVisibleTasks}">
                             <Border Width="52" Height="52" CornerRadius="16" Background="{DynamicResource SurfaceVariantBrush}">
                                 <PathIcon Data="{StaticResource IconDownload}" Classes="icon large" />
                             </Border>
-                            <TextBlock Text="下载队列为空" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                            <TextBlock Text="解析后选择分集，点击「加入队列」开始下载。"
+                            <TextBlock Text="{Binding TaskEmptyTitle}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding TaskEmptyDescription}"
                                        Classes="caption"
                                        HorizontalAlignment="Center"
                                        TextWrapping="Wrap" />
                         </StackPanel>
 
-                        <ListBox Grid.Row="1"
+                        <ListBox Grid.Row="2"
                                  Margin="0,12,0,0"
-                                 ItemsSource="{Binding Tasks}"
-                                 IsVisible="{Binding HasTasks}"
+                                 ItemsSource="{Binding VisibleTasks}"
+                                 AutomationProperties.AutomationId="TaskList"
+                                 IsVisible="{Binding HasVisibleTasks}"
                                  Background="Transparent"
                                  BorderThickness="0"
                                  Padding="0"
@@ -426,7 +517,7 @@
                             </ListBox.Styles>
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:DownloadTaskViewModel">
-                                    <Border Classes="subcard" Padding="14">
+                                    <Border Classes="subcard taskCard" Padding="14">
                                         <Grid RowDefinitions="Auto,Auto,Auto,Auto">
                                             <Grid ColumnDefinitions="Auto,*,Auto">
                                                 <Border Classes="badge"
@@ -449,15 +540,27 @@
                                                     <Button Classes="text compact"
                                                             Content="取消"
                                                             Command="{Binding CancelCommand}"
-                                                            IsVisible="{Binding IsActive}" />
+                                                            IsVisible="{Binding IsActive}"
+                                                            AutomationProperties.Name="取消任务"
+                                                            AutomationProperties.AutomationId="CancelTaskButton" />
                                                     <Button Classes="text compact"
                                                             Content="重试"
                                                             Command="{Binding RetryCommand}"
-                                                            IsVisible="{Binding IsFailed}" />
+                                                            IsVisible="{Binding IsFailed}"
+                                                            AutomationProperties.Name="重试任务"
+                                                            AutomationProperties.AutomationId="RetryTaskButton" />
                                                     <Button Classes="text compact"
-                                                            Content="打开位置"
+                                                            Content="打开文件"
                                                             Command="{Binding OpenFileCommand}"
-                                                            IsVisible="{Binding IsCompleted}" />
+                                                            IsVisible="{Binding IsCompleted}"
+                                                            AutomationProperties.Name="打开文件"
+                                                            AutomationProperties.AutomationId="OpenFileButton" />
+                                                    <Button Classes="text compact"
+                                                            Content="打开目录"
+                                                            Command="{Binding OpenDirectoryCommand}"
+                                                            IsVisible="{Binding CanOpenDirectory}"
+                                                            AutomationProperties.Name="打开目录"
+                                                            AutomationProperties.AutomationId="OpenDirectoryButton" />
                                                 </StackPanel>
                                             </Grid>
 
@@ -500,14 +603,17 @@
                                                            VerticalAlignment="Center" />
                                             </Grid>
 
-                                            <TextBlock Grid.Row="3"
-                                                       Text="{Binding ErrorMessage}"
-                                                       Classes="errorText"
-                                                       TextWrapping="NoWrap"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       ToolTip.Tip="{Binding ErrorMessage}"
-                                                       IsVisible="{Binding IsFailed}"
-                                                       Margin="0,6,0,0" />
+                                            <StackPanel Grid.Row="3" IsVisible="{Binding IsFailed}" Margin="0,6,0,0" Spacing="2">
+                                                <TextBlock Text="{Binding ErrorSummary}"
+                                                           Classes="errorText"
+                                                           TextWrapping="NoWrap"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip.Tip="{Binding ErrorDetail}" />
+                                                <TextBlock Text="{Binding ErrorHint}"
+                                                           Classes="caption"
+                                                           TextWrapping="Wrap"
+                                                           IsVisible="{Binding HasErrorHint}" />
+                                            </StackPanel>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>

@@ -10,7 +10,7 @@ public class DownloadTaskItemTests
         var task = new DownloadTaskItem();
 
         Assert.Equal(DownloadStatus.Queued, task.Status);
-        Assert.Equal("排队中", task.StatusText);
+        Assert.Equal("等待中", task.StatusText);
         Assert.True(task.IsActive);
         Assert.False(task.IsFinished);
         Assert.Equal(0, task.ProgressPercent);
@@ -20,9 +20,9 @@ public class DownloadTaskItemTests
     }
 
     [Theory]
-    [InlineData(DownloadStatus.Queued, "排队中", true, false)]
-    [InlineData(DownloadStatus.Downloading, "下载中", true, false)]
-    [InlineData(DownloadStatus.Merging, "合并中", true, false)]
+    [InlineData(DownloadStatus.Queued, "等待中", true, false)]
+    [InlineData(DownloadStatus.Downloading, "正在下载", true, false)]
+    [InlineData(DownloadStatus.Merging, "正在合并", true, false)]
     [InlineData(DownloadStatus.Completed, "已完成", false, true)]
     [InlineData(DownloadStatus.Failed, "失败", false, true)]
     [InlineData(DownloadStatus.Canceled, "已取消", false, true)]

@@ -53,6 +53,8 @@ public sealed partial class DownloadTaskItem : ObservableObject
     [ObservableProperty]
     private string? _errorMessage;
 
+    public BiliErrorKind? ErrorKind { get; set; }
+
     [ObservableProperty]
     private DateTimeOffset? _finishedAt;
 
@@ -71,9 +73,9 @@ public sealed partial class DownloadTaskItem : ObservableObject
 
     public string StatusText => Status switch
     {
-        DownloadStatus.Queued => "排队中",
-        DownloadStatus.Downloading => "下载中",
-        DownloadStatus.Merging => "合并中",
+        DownloadStatus.Queued => "等待中",
+        DownloadStatus.Downloading => "正在下载",
+        DownloadStatus.Merging => "正在合并",
         DownloadStatus.Completed => "已完成",
         DownloadStatus.Failed => "失败",
         DownloadStatus.Canceled => "已取消",

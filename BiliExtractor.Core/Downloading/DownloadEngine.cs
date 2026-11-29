@@ -271,6 +271,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
 
             task.SpeedBytesPerSecond = 0;
             task.ErrorMessage = null;
+            task.ErrorKind = null;
             task.FinishedAt = DateTimeOffset.Now;
             SetStatus(task, DownloadStatus.Completed);
         }
@@ -278,6 +279,8 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         {
             CleanupPartials(item);
             task.SpeedBytesPerSecond = 0;
+            task.ErrorMessage = null;
+            task.ErrorKind = null;
             task.FinishedAt = DateTimeOffset.Now;
             SetStatus(task, DownloadStatus.Canceled);
         }
@@ -286,6 +289,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             CleanupPartials(item);
             task.SpeedBytesPerSecond = 0;
             task.ErrorMessage = ex.Message;
+            task.ErrorKind = DescribeErrorKind(ex);
             task.FinishedAt = DateTimeOffset.Now;
             SetStatus(task, DownloadStatus.Failed);
         }
@@ -324,6 +328,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
                 attempt++;
                 item.TaskItem.RetryCount = attempt;
                 item.TaskItem.ErrorMessage = ex.Message;
+                item.TaskItem.ErrorKind = DescribeErrorKind(ex);
                 CleanupPartials(item);
                 Raise(item.TaskItem);
 
@@ -538,7 +543,9 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             var path = FileNameSanitizer.ResolveUniquePath(
                 directory,
                 fileName,
-                candidate => File.Exists(candidate) || _reservedPaths.Contains(candidate));
+                candidate => File.Exists(candidate)
+                    || Directory.Exists(candidate)
+                    || _reservedPaths.Contains(candidate));
 
             _reservedPaths.Add(path);
             return path;
@@ -570,6 +577,13 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             request.Episode),
         ExtractMode.Cover => FileNameSanitizer.BuildCoverFileName(request.Title),
         _ => throw new BiliException(BiliErrorKind.Unsupported, "不支持的下载类型。"),
+    };
+
+    private static BiliErrorKind? DescribeErrorKind(Exception ex) => ex switch
+    {
+        BiliException biliException => biliException.Kind,
+        IOException or UnauthorizedAccessException => BiliErrorKind.Storage,
+        _ => null,
     };
 
     private static void CleanupPartials(WorkItem item)

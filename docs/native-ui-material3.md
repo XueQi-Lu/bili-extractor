@@ -106,3 +106,4 @@
 
 - 未创建正式 Release，未修改现有 Draft Release。
 - 如需触发 CI 或推送分支，按既定流程另行授权。
+后续交互与工作流优化见 [native-workflow-phase3.md](native-workflow-phase3.md)。

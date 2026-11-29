@@ -97,8 +97,16 @@ public sealed partial class ParsedVideoViewModel : ObservableObject
 
     public string Title => string.IsNullOrWhiteSpace(Metadata.Title) ? "未命名视频" : Metadata.Title;
 
-    public string InfoText =>
-        $"{Metadata.OwnerName} · {(Metadata.IsBangumi ? "番剧" : "视频")} · {Metadata.PageCount} 集";
+    public string InfoText
+    {
+        get
+        {
+            var duration = Metadata.Duration > TimeSpan.Zero
+                ? $" · {TimeText.Format(Metadata.Duration)}"
+                : string.Empty;
+            return $"{Metadata.OwnerName} · {(Metadata.IsBangumi ? "番剧" : "视频")} · {Metadata.PageCount} 集{duration}";
+        }
+    }
 
     public int SelectedCount => Episodes.Count(episode => episode.IsSelected);
 
@@ -114,6 +122,8 @@ public sealed partial class ParsedVideoViewModel : ObservableObject
     public bool HasNotice => !string.IsNullOrWhiteSpace(Notice);
 
     public bool ShowEpisodes => Mode != ExtractMode.Cover;
+
+    public bool ShowEpisodeBatchActions => Episodes.Count > 1;
 
     public bool ShowVideoQuality => Mode == ExtractMode.Video;
 
@@ -234,14 +244,20 @@ public sealed partial class ParsedVideoViewModel : ObservableObject
         return requests;
     }
 
-    [RelayCommand]
-    private void SelectAll() => BulkSelect(_ => true);
+    public void SelectAllEpisodes() => BulkSelect(_ => true);
+
+    public void SelectNoneEpisodes() => BulkSelect(_ => false);
+
+    public void SelectInvertEpisodes() => BulkSelect(episode => !episode.IsSelected);
 
     [RelayCommand]
-    private void SelectNone() => BulkSelect(_ => false);
+    private void SelectAll() => SelectAllEpisodes();
 
     [RelayCommand]
-    private void SelectInvert() => BulkSelect(episode => !episode.IsSelected);
+    private void SelectNone() => SelectNoneEpisodes();
+
+    [RelayCommand]
+    private void SelectInvert() => SelectInvertEpisodes();
 
     private void BulkSelect(Func<ParsedEpisodeViewModel, bool> selector)
     {

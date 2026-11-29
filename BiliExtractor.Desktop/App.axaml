@@ -214,6 +214,10 @@
             <Setter Property="BorderThickness" Value="0" />
         </Style>
 
+        <Style Selector="Border.taskCard:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
+        </Style>
+
         <Style Selector="Border.panel">
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
@@ -439,6 +443,12 @@
                     </Border>
                 </ControlTemplate>
             </Setter>
+        </Style>
+
+        <Style Selector="RadioButton.segment.compact">
+            <Setter Property="Padding" Value="9,4" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="FontSize" Value="12" />
         </Style>
 
         <Style Selector="RadioButton.segment:focus">
