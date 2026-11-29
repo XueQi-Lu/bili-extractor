@@ -15,7 +15,7 @@
 
 - Tag 必须匹配 `native-v<major>.<minor>.<patch>`，可带 `-rc.N` 等预发布后缀。
 - Tag 的数字基线必须等于 `BiliExtractor.Desktop/BiliExtractor.Desktop.csproj` 的 `<Version>`；预发布后缀写入包版本。
-- 首次流程验证计划使用 **`native-v1.0.0-rc.3`**，只生成 Draft Release；不创建正式 `native-v1.0.0` Tag/Release。
+- 首次流程验证已使用 **`native-v1.0.0-rc.3`** 完成，只生成 Draft Release；正式 `native-v1.0.0` Tag/Release 未创建。
 - 正式发布必须由人工审核 Draft 后决定，工作流本身不会公开 Release。
 
 ## 工作流步骤
@@ -79,6 +79,22 @@
 
 - 2026-11-30：`native-v1.0.0-rc.1` 触发 run `46287707176`，在「确认同名 Release 尚不存在」步骤失败；原因是 `gh release list --json` 不支持 `url` 字段。该次运行在构建前停止，未创建 Release，也未上传产物。
 - 2026-11-30：`native-v1.0.0-rc.2` 触发 run `46288016391`，构建与包校验通过，但在「生成发布说明」读取 FFmpeg 版本时，`Select-Object -First 1` 提前关闭输出管线使退出码判定失败；仍未创建 Release、未上传产物。修正为完整读取 `-version` 输出后取首行，使用 `native-v1.0.0-rc.3` 重试。
+- 2026-11-30：`native-v1.0.0-rc.3` 触发 run `46288456085`，成功完成构建、包校验、说明生成与 Draft 上传（耗时 132 秒）。`rc.1`/`rc.2` 两次失败均发生在创建 Release 之前，未留下 Release 或上传产物。
+
+## Draft Release 结果
+
+- Tag：`native-v1.0.0-rc.3`
+- Draft URL：https://github.com/ailciat/bili-extractor/releases/tag/untagged-cece2c8564d5aea31a9a
+- 源码提交：`f5baee7f35c9058dce91dd1ea20f21a3a58d3b70`
+- Workflow run：https://github.com/ailciat/bili-extractor/actions/runs/46288456085
+- ZIP：`bili-extractor-native-1.0.0-rc.3-win-x64.zip`，`116,587,454 B`（约 111.2 MiB）
+- ZIP SHA256：`abee8538b6e798dded1db13f112da795fd34f7de9869e2665dc17c1ebb15a5b6`
+- GitHub 资产 digest：`sha256:abee8538...15a5b6`，与说明/SHA 文件一致
+- `SHA256SUMS-native.txt`：已下载核对，112 B
+- `isDraft=true`、`isPrerelease=true`、`publishedAt=null`：未公开
+- 同 Tag Release 列表仅此 Draft；未创建正式 `native-v1.0.0`
+
+说明：本次只下载并核对 112 B 的 SHA 文件；没有完整下载 116 MB ZIP，因此 P3 的“完整下载/本地包对比”仍未测试。
 
 ## 人工发布决策
 
