@@ -74,23 +74,6 @@ public static class FfmpegLocator
                 }
             }
         }
-
-        var legacyPackage = LegacyInstallerPackage();
-        if (legacyPackage is not null)
-        {
-            foreach (var root in LegacySearchRoots())
-            {
-                foreach (var name in executableNames)
-                {
-                    yield return Path.Combine(
-                        root,
-                        "node_modules",
-                        "@ffmpeg-installer",
-                        legacyPackage,
-                        name);
-                }
-            }
-        }
     }
 
     private static IEnumerable<string> SearchRoots()
@@ -103,19 +86,6 @@ public static class FfmpegLocator
         if (!string.IsNullOrWhiteSpace(Environment.CurrentDirectory))
         {
             yield return Environment.CurrentDirectory;
-        }
-    }
-
-    private static IEnumerable<string> LegacySearchRoots()
-    {
-        foreach (var start in SearchRoots())
-        {
-            var directory = start.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            for (var depth = 0; depth < 10 && !string.IsNullOrEmpty(directory); depth++)
-            {
-                yield return directory;
-                directory = Directory.GetParent(directory)?.FullName ?? string.Empty;
-            }
         }
     }
 
@@ -140,45 +110,6 @@ public static class FfmpegLocator
             {
                 Architecture.Arm64 => "osx-arm64",
                 Architecture.X64 => "osx-x64",
-                _ => null,
-            };
-        }
-
-        if (OperatingSystem.IsLinux())
-        {
-            return architecture switch
-            {
-                Architecture.X64 => "linux-x64",
-                Architecture.Arm64 => "linux-arm64",
-                Architecture.Arm => "linux-arm",
-                _ => null,
-            };
-        }
-
-        return null;
-    }
-
-    private static string? LegacyInstallerPackage()
-    {
-        var architecture = RuntimeInformation.ProcessArchitecture;
-
-        if (OperatingSystem.IsWindows())
-        {
-            return architecture switch
-            {
-                Architecture.X64 => "win32-x64",
-                Architecture.X86 => "win32-ia32",
-                Architecture.Arm64 => "win32-arm64",
-                _ => null,
-            };
-        }
-
-        if (OperatingSystem.IsMacOS())
-        {
-            return architecture switch
-            {
-                Architecture.Arm64 => "darwin-arm64",
-                Architecture.X64 => "darwin-x64",
                 _ => null,
             };
         }

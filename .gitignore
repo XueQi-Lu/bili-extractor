@@ -27,5 +27,11 @@ TestResults/
 *.user
 .vs/
 
+# 原生版发布产物与 FFmpeg 二进制（由 scripts/fetch-ffmpeg.ps1 获取）
+artifacts/
+tools/ffmpeg/**/ffmpeg
+tools/ffmpeg/**/ffmpeg.exe
+tools/ffmpeg/**/*.sha256
+
 # 打包产物（npm run pack 生成）
 dist/
