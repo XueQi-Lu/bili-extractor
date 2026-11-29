@@ -35,7 +35,7 @@
             <Border Grid.Row="2" Classes="card" Margin="0,12,0,0">
                 <StackPanel Spacing="12">
                     <TextBlock Text="下载位置" Classes="section" />
-                    <Border Classes="panel" Padding="12,7">
+                    <Border Classes="panel" Padding="12,7" ToolTip.Tip="{Binding DownloadDirectory}">
                         <TextBlock Text="{Binding DownloadDirectory}" Classes="caption" TextTrimming="CharacterEllipsis" />
                     </Border>
                     <StackPanel Orientation="Horizontal" Spacing="6">

@@ -43,7 +43,17 @@ public partial class App : Application
             var window = new MainWindow(_mainViewModel, settings);
             desktop.MainWindow = window;
 
-            desktop.Exit += (_, _) => _mainViewModel?.Dispose();
+            desktop.Exit += (_, _) =>
+            {
+                _mainViewModel?.Dispose();
+
+                if (Application.Current is { } application
+                    && application.Resources.TryGetResource("ThumbnailPathConverter", null, out var resource)
+                    && resource is IDisposable disposable)
+                {
+                    disposable.Dispose();
+                }
+            };
         }
 
         base.OnFrameworkInitializationCompleted();

@@ -568,5 +568,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _engine.TaskChanged -= OnEngineTaskChanged;
         _engine.Dispose();
         _session.Dispose();
+
+        if (_thumbnailService is IDisposable thumbnailService)
+        {
+            thumbnailService.Dispose();
+        }
     }
 }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BiliExtractor.Core.Downloading;
 using BiliExtractor.Desktop.Models;
 
 namespace BiliExtractor.Desktop.Services;
@@ -31,7 +32,13 @@ public sealed class SettingsService
             }
 
             var json = File.ReadAllText(_filePath);
-            return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+            var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+            if (string.IsNullOrWhiteSpace(settings.DownloadDirectory))
+            {
+                settings.DownloadDirectory = DownloadEngineOptions.DefaultDirectory();
+            }
+
+            return settings;
         }
         catch (IOException)
         {
