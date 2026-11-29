@@ -7,6 +7,7 @@
         x:Class="BiliExtractor.Desktop.Views.LoginWindow"
         x:DataType="vm:LoginWindowViewModel"
         Title="登录哔哩哔哩"
+        Icon="/Assets/app.png"
         Width="780" Height="560"
         CanResize="False"
         WindowDecorations="None"

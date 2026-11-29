@@ -7,6 +7,7 @@
         x:Class="BiliExtractor.Desktop.Views.SettingsWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="设置"
+        Icon="/Assets/app.png"
         Width="520" Height="640"
         CanResize="False"
         WindowDecorations="None"

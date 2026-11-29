@@ -12,6 +12,17 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class NativeIconCheck {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern uint PrivateExtractIcons(string file, int index, int cx, int cy, IntPtr[] icons, int[] ids, uint count, uint flags);
+    [DllImport("user32.dll")]
+    public static extern bool DestroyIcon(IntPtr icon);
+}
+"@
+
 $Version = $Version.Trim().TrimStart('v')
 if ($Version -notmatch '^(\d+\.\d+\.\d+)([-+][0-9A-Za-z.-]+)?$') {
     throw "Invalid version: $Version"
@@ -108,6 +119,15 @@ try {
 
     if ((Get-PeMachine $exePath) -ne 0x8664) {
         throw "BiliExtractor.Desktop.exe is not an x64 PE image"
+    }
+    foreach ($size in @(16, 32, 256)) {
+        $icons = New-Object IntPtr[] 1
+        $ids = New-Object int[] 1
+        $count = [NativeIconCheck]::PrivateExtractIcons($exePath, 0, $size, $size, $icons, $ids, 1, 0)
+        if ($count -lt 1 -or $icons[0] -eq [IntPtr]::Zero) {
+            throw "BiliExtractor.Desktop.exe is missing the ${size}px application icon"
+        }
+        [NativeIconCheck]::DestroyIcon($icons[0]) | Out-Null
     }
     if ((Get-PeMachine $ffmpegPath) -ne 0x8664) {
         throw "Bundled FFmpeg is not an x64 PE image"
