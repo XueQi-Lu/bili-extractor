@@ -105,7 +105,8 @@ try {
         'CommunityToolkit.Mvvm.dll',
         'SkiaSharp.dll',
         'QRCoder.dll',
-        'tools\ffmpeg\win-x64\ffmpeg.exe'
+        'tools\ffmpeg\win-x64\ffmpeg.exe',
+        'updater\BiliExtractor.Updater.exe'
     )
 
     foreach ($relative in $required) {
@@ -116,6 +117,7 @@ try {
 
     $exePath = Join-Path $root 'BiliExtractor.Desktop.exe'
     $ffmpegPath = Join-Path $root 'tools\ffmpeg\win-x64\ffmpeg.exe'
+    $updaterPath = Join-Path $root 'updater\BiliExtractor.Updater.exe'
 
     if ((Get-PeMachine $exePath) -ne 0x8664) {
         throw "BiliExtractor.Desktop.exe is not an x64 PE image"
@@ -131,6 +133,9 @@ try {
     }
     if ((Get-PeMachine $ffmpegPath) -ne 0x8664) {
         throw "Bundled FFmpeg is not an x64 PE image"
+    }
+    if ((Get-PeMachine $updaterPath) -ne 0x8664) {
+        throw "Updater is not an x64 PE image"
     }
 
     $ffmpegOutput = & $ffmpegPath -version 2>&1

@@ -20,4 +20,8 @@ public sealed class AppSettings
     public double? WindowY { get; set; }
 
     public bool IsMaximized { get; set; }
+
+    public UpdateCheckFrequency UpdateCheckFrequency { get; set; } = UpdateCheckFrequency.Daily;
+
+    public DateTimeOffset? LastUpdateCheckUtc { get; set; }
 }

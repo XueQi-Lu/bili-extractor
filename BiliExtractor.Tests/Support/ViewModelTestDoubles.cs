@@ -129,4 +129,8 @@ internal sealed class StubDesktopWindowService : IDesktopWindowService
     public void OpenUrl(string url)
     {
     }
+
+    public void ShutdownForUpdate()
+    {
+    }
 }

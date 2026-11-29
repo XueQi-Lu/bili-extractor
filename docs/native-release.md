@@ -42,13 +42,14 @@
    - EXE 文件版本与 Tag 基线一致
    - ZIP 与 `SHA256SUMS-native.txt` 哈希一致
    - 不存在 PDB、旧版运行时残留、`node_modules`、`.tmp`、`.part`、`.partial`
+   - 存在 `updater\BiliExtractor.Updater.exe`，且主程序含 16/32/256 像素应用图标
 8. 使用 `docs/release-notes-native-template.md` 生成发布说明，包含：
    - 构建版本
    - 源码提交 SHA
    - ZIP 文件名与 SHA256
    - 内置 FFmpeg 版本
    - 简要变更
-9. 只有以上步骤全部成功，才调用 `gh release create --draft --prerelease` 上传 ZIP 与 SHA256 文件。
+9. 只有以上步骤全部成功，才调用 `gh release create --draft` 上传 ZIP 与 SHA256 文件；仅当 Tag 带 `-rc` 等预发布后缀时附加 `--prerelease`。
 10. 创建后复核 `isDraft=true` 及两个资产都存在；不自动公开、不覆盖、不删除旧 Release。
 
 ## 失败行为

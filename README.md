@@ -17,7 +17,7 @@
 bili-extractor-native-<版本>-win-x64.zip
 ```
 
-从 Releases 下载对应 ZIP，解压后直接运行：
+从 Releases 下载对应 ZIP，解压后直接运行；后续正式版本可在「设置 → 软件更新」内检查、下载并重启完成升级：
 
 ```text
 BiliExtractor.Desktop.exe
@@ -44,7 +44,7 @@ Windows x64 便携包：
 ./scripts/publish-native.ps1
 ```
 
-生成 `artifacts/bili-extractor-native-<版本>-win-x64.zip` 与 `SHA256SUMS-native.txt`。可用 `./scripts/verify-native-package.ps1` 校验 ZIP 与文件清单。
+生成 `artifacts/bili-extractor-native-<版本>-win-x64.zip`（包含 `updater/BiliExtractor.Updater.exe`）与 `SHA256SUMS-native.txt`。可用 `./scripts/verify-native-package.ps1` 校验 ZIP、文件清单、EXE 图标与更新器。
 
 ## 功能
 
@@ -58,6 +58,7 @@ Windows x64 便携包：
 | 画质探测 | 只列出真实可下载的档位 |
 | 音频音质 | 访客 64K / 132K / 192K；杜比与 Hi-Res 受账号权限限制 |
 | 任务管理 | 最多 3 并发、失败重试、取消、完成/失败/取消筛选、清理记录 |
+| 软件更新 | 设置页检查正式版本、查看说明、下载并校验 ZIP，由独立更新器重启替换、失败回滚 |
 | 窗口 | 自绘 Material 3 标题栏，支持拖动、双击最大化、四边/四角缩放、队列拖动/折叠 |
 | 错误恢复 | 网络、存储、合并、登录/权限等用户可读摘要；原始详情保留在 ToolTip |
 
@@ -110,7 +111,8 @@ C:\Users\<用户名>\Videos\BiliExtractor
 bili-extractor/
 ├── BiliExtractor.Core/       # 链接解析、B 站 API/WBI、登录、下载引擎、FFmpeg、凭据
 ├── BiliExtractor.Desktop/    # Avalonia 12 桌面 UI、MVVM、主题、窗口
-├── BiliExtractor.Tests/      # 核心与桌面展示层测试
+├── BiliExtractor.Updater/    # 独立更新器：等待主程序退出后替换并支持回滚
+├── BiliExtractor.Tests/      # 核心、桌面与更新逻辑测试
 ├── scripts/
 │   ├── fetch-ffmpeg.ps1
 │   ├── publish-native.ps1
@@ -130,7 +132,7 @@ bili-extractor/
 ## CI 与发布
 
 - Native .NET CI：`.github/workflows/dotnet-ci.yml`，构建、测试、下载 FFmpeg、生成并校验 Windows x64 便携包。
-- 原生发布：`.github/workflows/native-release.yml`，只响应 `native-v*`，先创建 **Draft Release**，人工审核后再决定是否公开。
+- 原生发布：`.github/workflows/native-release.yml`，只响应 `native-v*`，先创建 **Draft Release**；正式标签（无 `-rc` 等后缀）创建的 Draft 不带 Pre-release 标记，公开后可被应用内更新发现，预发布版本永远被更新检查忽略。
 - 历史 `v*` Tag 与已发布 Release 不做删除或覆盖。
 
 ## 安全说明

@@ -177,6 +177,33 @@ public class SettingsServiceTests
         }
     }
 
+    [Fact]
+    public void SaveAndLoad_PersistsUpdateCheckSettings()
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var path = Path.Combine(directory, "settings.json");
+            var service = new SettingsService(path);
+            var lastCheck = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+
+            service.Save(new AppSettings
+            {
+                UpdateCheckFrequency = UpdateCheckFrequency.Weekly,
+                LastUpdateCheckUtc = lastCheck,
+            });
+
+            var loaded = service.Load();
+
+            Assert.Equal(UpdateCheckFrequency.Weekly, loaded.UpdateCheckFrequency);
+            Assert.Equal(lastCheck, loaded.LastUpdateCheckUtc);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static string NewTempDirectory()
     {
         var directory = Path.Combine(

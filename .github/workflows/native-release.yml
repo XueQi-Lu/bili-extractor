@@ -191,14 +191,18 @@ jobs:
             throw "Release $tag 已存在，拒绝覆盖。"
           }
 
-          gh release create $tag `
-            $zip `
-            $sumFile `
-            --draft `
-            --prerelease `
-            --verify-tag `
-            --title "哔哩提取器 原生版 v$version（Draft）" `
-            --notes-file "artifacts/RELEASE_NATIVE.md"
+          $releaseArgs = @(
+            'release', 'create', $tag, $zip, $sumFile,
+            '--draft',
+            '--verify-tag',
+            '--title', "哔哩提取器 原生版 v$version（Draft）",
+            '--notes-file', 'artifacts/RELEASE_NATIVE.md'
+          )
+          if ($env:NATIVE_VERSION -match '-') {
+            $releaseArgs += '--prerelease'
+          }
+
+          gh @releaseArgs
           if ($LASTEXITCODE -ne 0) {
             throw '创建 Draft Release 失败；未发布任何正式 Release。'
           }

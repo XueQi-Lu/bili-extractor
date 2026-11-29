@@ -69,9 +69,30 @@ if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish 失败。"
 }
 
+$updaterProject = Join-Path $repoRoot "BiliExtractor.Updater\BiliExtractor.Updater.csproj"
+$updaterDir = Join-Path $publishDir "updater"
+Write-Host "发布更新器"
+& dotnet publish $updaterProject `
+    -c Release `
+    -r win-x64 `
+    --self-contained true `
+    -p:PublishSingleFile=true `
+    -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:DebugType=None `
+    -p:DebugSymbols=false `
+    -o $updaterDir
+if ($LASTEXITCODE -ne 0) {
+    throw "更新器发布失败。"
+}
+
 $debugFiles = Get-ChildItem -LiteralPath $publishDir -Recurse -File -Filter "*.pdb"
 if ($debugFiles.Count -gt 0) {
     $debugFiles | Remove-Item -Force
+}
+
+$updaterExe = Join-Path $updaterDir "BiliExtractor.Updater.exe"
+if (-not (Test-Path -LiteralPath $updaterExe)) {
+    throw "发布产物缺少 updater/BiliExtractor.Updater.exe。"
 }
 
 $exePath = Join-Path $publishDir "BiliExtractor.Desktop.exe"

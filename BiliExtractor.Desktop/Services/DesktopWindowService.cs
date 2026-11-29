@@ -27,6 +27,8 @@ public interface IDesktopWindowService
     bool TryOpenDirectory(string path, out string? error);
 
     void OpenUrl(string url);
+
+    void ShutdownForUpdate();
 }
 
 public sealed class DesktopWindowService : IDesktopWindowService
@@ -186,6 +188,19 @@ public sealed class DesktopWindowService : IDesktopWindowService
     }
 
     public void OpenUrl(string url) => StartProcess(url);
+
+    public void ShutdownForUpdate()
+    {
+        if (Avalonia.Application.Current?.ApplicationLifetime
+            is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.Shutdown();
+        }
+        else
+        {
+            _owner.Close();
+        }
+    }
 
     private static void StartProcess(string fileName, string? argument = null)
     {

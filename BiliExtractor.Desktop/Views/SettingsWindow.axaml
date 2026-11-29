@@ -46,7 +46,7 @@
         </Border>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <Grid Margin="20" RowDefinitions="Auto,Auto,Auto">
+            <Grid Margin="20" RowDefinitions="Auto,Auto,Auto,Auto">
                 <Border Grid.Row="0" Classes="card">
                     <StackPanel Spacing="13">
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -122,6 +122,81 @@
                                 <TextBlock Text="退出登录" FontSize="12" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="3" Classes="card" Margin="0,12,0,0">
+                    <StackPanel Spacing="10">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource IconDownload}" Classes="icon primary" />
+                            <TextBlock Text="软件更新" Classes="section" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Update.CurrentVersionText}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding Update.LatestVersionText}"
+                                       Classes="caption"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="检查频率" Classes="caption" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <RadioButton Classes="segment compact"
+                                         GroupName="update-frequency"
+                                         Content="每天"
+                                         IsChecked="{Binding Update.UpdateCheckDaily}"
+                                         AutomationProperties.Name="每天检查更新" />
+                            <RadioButton Classes="segment compact"
+                                         GroupName="update-frequency"
+                                         Content="每周"
+                                         IsChecked="{Binding Update.UpdateCheckWeekly}"
+                                         AutomationProperties.Name="每周检查更新" />
+                            <RadioButton Classes="segment compact"
+                                         GroupName="update-frequency"
+                                         Content="从不"
+                                         IsChecked="{Binding Update.UpdateCheckNever}"
+                                         AutomationProperties.Name="不自动检查更新" />
+                        </StackPanel>
+                        <WrapPanel Orientation="Horizontal">
+                            <Button Content="检查更新"
+                                    Command="{Binding Update.CheckCommand}"
+                                    IsEnabled="{Binding Update.CanCheck}"
+                                    Classes="tonal compact"
+                                    Margin="0,0,6,4"
+                                    AutomationProperties.AutomationId="CheckUpdateButton" />
+                            <Button Content="下载更新"
+                                    Command="{Binding Update.DownloadCommand}"
+                                    IsVisible="{Binding Update.CanDownload}"
+                                    Classes="tonal compact"
+                                    Margin="0,0,6,4"
+                                    AutomationProperties.AutomationId="DownloadUpdateButton" />
+                            <Button Content="取消下载"
+                                    Command="{Binding Update.CancelDownloadCommand}"
+                                    IsVisible="{Binding Update.IsDownloading}"
+                                    Classes="text compact"
+                                    Margin="0,0,6,4" />
+                            <Button Content="立即重启更新"
+                                    Command="{Binding Update.InstallCommand}"
+                                    IsVisible="{Binding Update.IsUpdateReady}"
+                                    Classes="primary compact"
+                                    Margin="0,0,0,4"
+                                    AutomationProperties.AutomationId="InstallUpdateButton" />
+                        </WrapPanel>
+                        <ProgressBar Minimum="0"
+                                     Maximum="100"
+                                     Value="{Binding Update.DownloadProgress}"
+                                     Height="4"
+                                     IsVisible="{Binding Update.IsDownloading}" />
+                        <TextBlock Text="{Binding Update.StatusText}"
+                                   Classes="caption"
+                                   TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="UpdateStatusText" />
+                        <ScrollViewer MaxHeight="120"
+                                      VerticalScrollBarVisibility="Auto"
+                                      IsVisible="{Binding Update.HasReleaseNotes}">
+                            <TextBlock Text="{Binding Update.ReleaseNotes}"
+                                       Classes="caption"
+                                       TextWrapping="Wrap" />
+                        </ScrollViewer>
                     </StackPanel>
                 </Border>
 

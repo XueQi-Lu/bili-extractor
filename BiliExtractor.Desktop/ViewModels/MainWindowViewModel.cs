@@ -52,6 +52,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ShowLoginAsync,
             () => Parsing.RefreshQualitiesAsync(),
             message => StatusMessage = message);
+        Update = new UpdateViewModel(
+            _settings,
+            _settingsService,
+            () => WindowService?.ShutdownForUpdate());
 
         Queue.PropertyChanged += OnQueuePropertyChanged;
         Parsing.PropertyChanged += OnParsingPropertyChanged;
@@ -63,6 +67,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public VideoParsingViewModel Parsing { get; }
 
     public AccountSessionViewModel Account { get; }
+
+    public UpdateViewModel Update { get; }
 
     public ObservableCollection<ParsedVideoViewModel> ParsedItems => Parsing.ParsedItems;
 
@@ -252,6 +258,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public void AttachWindowService(IDesktopWindowService windowService) => WindowService = windowService;
 
     public Task InitializeAsync() => Account.InitializeAsync();
+
+    public Task RunStartupUpdateCheckAsync() => Update.CheckOnStartupAsync();
 
     [RelayCommand]
     private void ToggleTheme()
@@ -490,6 +498,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         Account.PropertyChanged -= OnAccountPropertyChanged;
         Account.Dispose();
+        Update.Dispose();
 
         _lifetime.Dispose();
         _engine.Dispose();

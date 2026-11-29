@@ -38,12 +38,13 @@ jobs:
       - name: 构建
         run: dotnet build BiliExtractor.sln -c Release --no-restore
 
-      - name: 独立构建三个项目
+      - name: 独立构建四个项目
         shell: pwsh
         run: |
           $projects = @(
             'BiliExtractor.Core/BiliExtractor.Core.csproj',
             'BiliExtractor.Desktop/BiliExtractor.Desktop.csproj',
+            'BiliExtractor.Updater/BiliExtractor.Updater.csproj',
             'BiliExtractor.Tests/BiliExtractor.Tests.csproj'
           )
           foreach ($project in $projects) {

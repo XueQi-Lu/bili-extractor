@@ -58,6 +58,8 @@ public partial class MainWindow : Window
         {
             // 初始化失败不阻断主界面
         }
+
+        _ = _viewModel.RunStartupUpdateCheckAsync();
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
