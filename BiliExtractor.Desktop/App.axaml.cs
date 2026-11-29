@@ -25,6 +25,7 @@ public partial class App : Application
             var settingsService = new SettingsService();
             var settings = settingsService.Load();
             ThemeService.Apply(settings.Theme);
+            DownloadTempCleaner.Cleanup(settings.DownloadDirectory, TimeSpan.FromHours(24));
 
             var session = BiliSession.CreateDefault();
             var engine = new DownloadEngine(new DownloadEngineOptions

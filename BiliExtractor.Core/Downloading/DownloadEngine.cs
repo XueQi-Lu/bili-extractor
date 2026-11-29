@@ -506,6 +506,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         DeleteIfExists(item.ReservedPath + ".part");
         DeleteIfExists(item.ReservedPath + ".video.part");
         DeleteIfExists(item.ReservedPath + ".audio.part");
+        DeleteIfExists(item.ReservedPath + ".tmp");
     }
 
     private static void DeleteIfExists(string path)

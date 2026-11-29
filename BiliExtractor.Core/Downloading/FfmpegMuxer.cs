@@ -35,7 +35,7 @@ public sealed class FfmpegMuxer : IFfmpegMuxer
         }
 
         var executable = ResolveExecutable();
-        var temporaryPath = outputPath + ".part";
+        var temporaryPath = outputPath + ".tmp";
         var directory = Path.GetDirectoryName(outputPath);
         if (!string.IsNullOrEmpty(directory))
         {

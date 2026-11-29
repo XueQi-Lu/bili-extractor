@@ -10,7 +10,7 @@ public class FfmpegMuxerTests
     [Fact]
     public void BuildArguments_UsesArrayArgumentsWithCopyAndMaps()
     {
-        var args = FfmpegMuxer.BuildArguments("video.m4s", "audio.m4s", "output.mp4.part");
+        var args = FfmpegMuxer.BuildArguments("video.m4s", "audio.m4s", "output.mp4.tmp");
         var list = args.ToList();
 
         Assert.Contains("-nostdin", args);
@@ -19,7 +19,7 @@ public class FfmpegMuxerTests
         var mapIndex = list.IndexOf("-map");
         Assert.True(mapIndex >= 0 && list[mapIndex + 1] == "0:v:0");
         Assert.Contains("1:a:0", args);
-        Assert.Equal("output.mp4.part", args[^1]);
+        Assert.Equal("output.mp4.tmp", args[^1]);
         Assert.Equal("video.m4s", list[list.IndexOf("-i") + 1]);
     }
 
@@ -40,7 +40,7 @@ public class FfmpegMuxerTests
 
             Assert.True(File.Exists(output));
             Assert.Equal("mp4", await File.ReadAllTextAsync(output));
-            Assert.False(File.Exists(output + ".part"));
+            Assert.False(File.Exists(output + ".tmp"));
             var call = Assert.Single(runner.Calls);
             Assert.EndsWith("ffmpeg-fake.exe", call.FileName);
         }
@@ -68,7 +68,7 @@ public class FfmpegMuxerTests
             Assert.Equal(BiliErrorKind.Mux, exception.Kind);
             Assert.Contains("boom", exception.Message);
             Assert.False(File.Exists(output));
-            Assert.False(File.Exists(output + ".part"));
+            Assert.False(File.Exists(output + ".tmp"));
         }
         finally
         {
@@ -100,7 +100,7 @@ public class FfmpegMuxerTests
             cts.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => muxTask);
-            Assert.False(File.Exists(output + ".part"));
+            Assert.False(File.Exists(output + ".tmp"));
             Assert.False(File.Exists(output));
         }
         finally
