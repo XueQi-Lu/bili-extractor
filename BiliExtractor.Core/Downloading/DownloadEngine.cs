@@ -344,11 +344,19 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         switch (request.Mode)
         {
             case ExtractMode.Cover:
-                await DownloadSingleAsync(item, new Uri(request.CoverUrl!), finalPath, token).ConfigureAwait(false);
+                await DownloadSingleAsync(
+                    item,
+                    BuildUris(request.CoverUrl, Array.Empty<string>()),
+                    finalPath,
+                    token).ConfigureAwait(false);
                 return;
 
             case ExtractMode.Audio:
-                await DownloadSingleAsync(item, new Uri(request.AudioUrl!), finalPath, token).ConfigureAwait(false);
+                await DownloadSingleAsync(
+                    item,
+                    BuildUris(request.AudioUrl, request.AudioBackupUrls),
+                    finalPath,
+                    token).ConfigureAwait(false);
                 return;
 
             case ExtractMode.Video when request.StreamMode == StreamMode.Dash:
@@ -356,8 +364,11 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
                 return;
 
             case ExtractMode.Video:
-                var mergedUrl = request.MergedUrl ?? request.VideoUrl;
-                await DownloadSingleAsync(item, new Uri(mergedUrl!), finalPath, token).ConfigureAwait(false);
+                await DownloadSingleAsync(
+                    item,
+                    BuildUris(request.MergedUrl ?? request.VideoUrl, request.VideoBackupUrls),
+                    finalPath,
+                    token).ConfigureAwait(false);
                 return;
 
             default:
@@ -365,13 +376,20 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         }
     }
 
-    private async Task DownloadSingleAsync(WorkItem item, Uri uri, string finalPath, CancellationToken token)
+    private async Task DownloadSingleAsync(
+        WorkItem item,
+        IReadOnlyList<Uri> uris,
+        string finalPath,
+        CancellationToken token)
     {
         var partPath = finalPath + ".part";
 
-        await _downloader
-            .DownloadAsync(uri, partPath, progress => ReportProgress(item, progress.BytesReceived, progress.TotalBytes), token)
-            .ConfigureAwait(false);
+        await DownloadWithFallbackAsync(
+            item,
+            uris,
+            partPath,
+            progress => ReportProgress(item, progress.BytesReceived, progress.TotalBytes),
+            token).ConfigureAwait(false);
 
         token.ThrowIfCancellationRequested();
         File.Move(partPath, finalPath);
@@ -384,30 +402,28 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         var audioPart = finalPath + ".audio.part";
         var videoBytes = 0L;
 
-        await _downloader
-            .DownloadAsync(
-                new Uri(request.VideoUrl!),
-                videoPart,
-                progress =>
-                {
-                    videoBytes = progress.BytesReceived;
-                    ReportProgress(item, progress.BytesReceived, progress.TotalBytes);
-                },
-                token)
-            .ConfigureAwait(false);
+        await DownloadWithFallbackAsync(
+            item,
+            BuildUris(request.VideoUrl, request.VideoBackupUrls),
+            videoPart,
+            progress =>
+            {
+                videoBytes = progress.BytesReceived;
+                ReportProgress(item, progress.BytesReceived, progress.TotalBytes);
+            },
+            token).ConfigureAwait(false);
 
         item.TaskItem.DownloadedBytes = videoBytes;
 
-        await _downloader
-            .DownloadAsync(
-                new Uri(request.AudioUrl!),
-                audioPart,
-                progress => ReportProgress(
-                    item,
-                    videoBytes + progress.BytesReceived,
-                    progress.TotalBytes is null ? null : videoBytes + progress.TotalBytes),
-                token)
-            .ConfigureAwait(false);
+        await DownloadWithFallbackAsync(
+            item,
+            BuildUris(request.AudioUrl, request.AudioBackupUrls),
+            audioPart,
+            progress => ReportProgress(
+                item,
+                videoBytes + progress.BytesReceived,
+                progress.TotalBytes is null ? null : videoBytes + progress.TotalBytes),
+            token).ConfigureAwait(false);
 
         token.ThrowIfCancellationRequested();
         SetStatus(item.TaskItem, DownloadStatus.Merging);
@@ -416,6 +432,66 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
 
         DeleteIfExists(videoPart);
         DeleteIfExists(audioPart);
+    }
+
+    private async Task DownloadWithFallbackAsync(
+        WorkItem item,
+        IReadOnlyList<Uri> uris,
+        string destinationPath,
+        Action<StreamProgress>? onProgress,
+        CancellationToken token)
+    {
+        Exception? lastError = null;
+
+        for (var index = 0; index < uris.Count; index++)
+        {
+            try
+            {
+                await _downloader
+                    .DownloadAsync(uris[index], destinationPath, onProgress, token)
+                    .ConfigureAwait(false);
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                DeleteIfExists(destinationPath);
+                throw;
+            }
+            catch (Exception ex) when (index < uris.Count - 1 && RetryPolicy.ShouldRetry(ex))
+            {
+                lastError = ex;
+                DeleteIfExists(destinationPath);
+                item.TaskItem.ErrorMessage = ex.Message;
+            }
+        }
+
+        throw lastError ?? new IOException("没有可用的下载地址。");
+    }
+
+    private static IReadOnlyList<Uri> BuildUris(string? primary, IReadOnlyList<string> backups)
+    {
+        var uris = new List<Uri>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        void Add(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)
+                || !Uri.TryCreate(value, UriKind.Absolute, out var uri)
+                || !seen.Add(value))
+            {
+                return;
+            }
+
+            uris.Add(uri);
+        }
+
+        Add(primary);
+        foreach (var backup in backups)
+        {
+            Add(backup);
+        }
+
+        return uris;
     }
 
     private void ReportProgress(WorkItem item, long downloaded, long? total)

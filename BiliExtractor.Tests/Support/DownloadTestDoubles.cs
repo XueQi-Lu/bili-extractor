@@ -1,4 +1,5 @@
 using BiliExtractor.Core.Downloading;
+using BiliExtractor.Core.Models;
 using BiliExtractor.Core.Security;
 
 namespace BiliExtractor.Tests.Support;
@@ -194,6 +195,31 @@ internal sealed class FailingDownloader : IStreamDownloader
     {
         Interlocked.Increment(ref _calls);
         return Task.FromException(_error());
+    }
+}
+
+internal sealed class BackupFallbackDownloader : IStreamDownloader
+{
+    private int _calls;
+
+    public int Calls => Volatile.Read(ref _calls);
+
+    public Task DownloadAsync(
+        Uri uri,
+        string destinationPath,
+        Action<StreamProgress>? onProgress,
+        CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _calls);
+        if (uri.Host.Equals("bad.example", StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromException(new BiliException(BiliErrorKind.Network, "主地址不可用"));
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+        File.WriteAllText(destinationPath, "backup-ok");
+        onProgress?.Invoke(new StreamProgress(9, 9));
+        return Task.CompletedTask;
     }
 }
 

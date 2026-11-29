@@ -20,6 +20,7 @@ public sealed class ThumbnailService : IThumbnailService, IDisposable
             {
                 AllowAutoRedirect = true,
                 AutomaticDecompression = System.Net.DecompressionMethods.All,
+                UseProxy = Networking.BiliConstants.UseSystemProxy,
             };
             _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
             _ownsHttpClient = true;

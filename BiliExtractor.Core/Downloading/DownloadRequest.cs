@@ -22,6 +22,10 @@ public sealed class DownloadRequest
 
     public string? MergedUrl { get; init; }
 
+    public IReadOnlyList<string> VideoBackupUrls { get; init; } = Array.Empty<string>();
+
+    public IReadOnlyList<string> AudioBackupUrls { get; init; } = Array.Empty<string>();
+
     public string? CoverUrl { get; init; }
 
     public string? DownloadDirectory { get; init; }
@@ -35,13 +39,15 @@ public sealed class DownloadRequest
         string qualityLabel,
         string url,
         EpisodeItem? episode = null,
-        string? downloadDirectory = null)
+        string? downloadDirectory = null,
+        IReadOnlyList<string>? backupUrls = null)
         => new()
         {
             Mode = ExtractMode.Video,
             Title = title,
             QualityLabel = qualityLabel,
             MergedUrl = url,
+            VideoBackupUrls = backupUrls ?? Array.Empty<string>(),
             StreamMode = StreamMode.Durl,
             Episode = episode,
             DownloadDirectory = downloadDirectory,
@@ -56,7 +62,9 @@ public sealed class DownloadRequest
         EpisodeItem? episode = null,
         string? downloadDirectory = null,
         int qualityId = 0,
-        int audioId = 0)
+        int audioId = 0,
+        IReadOnlyList<string>? videoBackupUrls = null,
+        IReadOnlyList<string>? audioBackupUrls = null)
         => new()
         {
             Mode = ExtractMode.Video,
@@ -65,6 +73,8 @@ public sealed class DownloadRequest
             StreamMode = StreamMode.Dash,
             VideoUrl = videoUrl,
             AudioUrl = audioUrl,
+            VideoBackupUrls = videoBackupUrls ?? Array.Empty<string>(),
+            AudioBackupUrls = audioBackupUrls ?? Array.Empty<string>(),
             AudioLabel = audioLabel,
             Episode = episode,
             DownloadDirectory = downloadDirectory,
@@ -78,7 +88,8 @@ public sealed class DownloadRequest
         string url,
         EpisodeItem? episode = null,
         string? downloadDirectory = null,
-        int audioId = 0)
+        int audioId = 0,
+        IReadOnlyList<string>? backupUrls = null)
         => new()
         {
             Mode = ExtractMode.Audio,
@@ -86,6 +97,7 @@ public sealed class DownloadRequest
             QualityLabel = audioLabel,
             AudioLabel = audioLabel,
             AudioUrl = url,
+            AudioBackupUrls = backupUrls ?? Array.Empty<string>(),
             AudioId = audioId,
             Episode = episode,
             DownloadDirectory = downloadDirectory,
@@ -132,7 +144,8 @@ public static class DownloadRequestFactory
                 quality.Label,
                 playback.MergedVideoUrls[0],
                 episode,
-                downloadDirectory);
+                downloadDirectory,
+                playback.MergedVideoBackupUrls);
         }
 
         var video = playback.DashVideoStreams
@@ -173,7 +186,9 @@ public static class DownloadRequestFactory
             episode,
             downloadDirectory,
             qualityId,
-            audioQuality.Id);
+            audioQuality.Id,
+            video.BackupUrls,
+            audio.BackupUrls);
     }
 
     public static DownloadRequest FromAudio(
@@ -216,7 +231,8 @@ public static class DownloadRequestFactory
             audio.Url,
             episode,
             downloadDirectory,
-            quality.Id);
+            quality.Id,
+            audio.BackupUrls);
     }
 
     public static DownloadRequest FromCover(VideoMetadata metadata, string? downloadDirectory = null)

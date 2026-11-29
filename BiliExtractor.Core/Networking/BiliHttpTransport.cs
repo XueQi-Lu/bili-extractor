@@ -45,6 +45,7 @@ public sealed class BiliHttpTransport : IBiliHttpTransport, IDisposable
                 CookieContainer = _cookies,
                 AllowAutoRedirect = false,
                 AutomaticDecompression = DecompressionMethods.All,
+                UseProxy = BiliConstants.UseSystemProxy,
             };
             _http = new HttpClient(httpHandler, disposeHandler: true);
         }

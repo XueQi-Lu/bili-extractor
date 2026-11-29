@@ -474,6 +474,41 @@ public class DownloadEngineTests
         }
     }
 
+    [Fact]
+    public async Task BackupUrl_IsUsedWhenPrimaryFails()
+    {
+        var directory = NewTempDirectory();
+        var downloader = new BackupFallbackDownloader();
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = downloader,
+                Muxer = new FakeMuxer(),
+                MaxRetries = 0,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            var task = engine.Enqueue(DownloadRequest.Video(
+                "备份测试",
+                "720P",
+                "https://bad.example/primary.mp4",
+                backupUrls: new[] { "https://good.example/backup.mp4" }));
+
+            var finished = await WaitAsync(engine, task);
+
+            Assert.Equal(DownloadStatus.Completed, finished.Status);
+            Assert.Equal(2, downloader.Calls);
+            Assert.Equal("backup-ok", await File.ReadAllTextAsync(finished.FilePath!));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static Task<DownloadTaskItem> WaitAsync(DownloadEngine engine, DownloadTaskItem task)
         => engine.WaitForAsync(task.Id).WaitAsync(TimeSpan.FromSeconds(10));
 

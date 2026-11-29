@@ -630,6 +630,14 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
                 {
                     snapshot.MergedUrls.Add(url);
                 }
+
+                foreach (var backup in ReadBackupUrls(item))
+                {
+                    if (backup != url && !snapshot.MergedBackupUrls.Contains(backup))
+                    {
+                        snapshot.MergedBackupUrls.Add(backup);
+                    }
+                }
             }
         }
     }
@@ -703,6 +711,7 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
             Label = BiliQualityLabels.VideoLabel(id),
             Url = url,
             BackupUrl = GetFirstString(item, "backupUrl", "backup_url"),
+            BackupUrls = ReadBackupUrls(item),
             Codecs = GetString(item, "codecs") ?? string.Empty,
             Bandwidth = GetInt(item, "bandwidth"),
             Width = GetInt(item, "width"),
@@ -730,6 +739,7 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
             Id = id,
             Label = BiliQualityLabels.AudioLabel(id, bandwidth),
             Url = url,
+            BackupUrls = ReadBackupUrls(item),
             Bandwidth = bandwidth,
             Codecs = GetString(item, "codecs") ?? string.Empty,
         };
@@ -994,6 +1004,24 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
             if (item.ValueKind == JsonValueKind.String)
             {
                 result.Add(item.GetString() ?? string.Empty);
+            }
+        }
+
+        return result;
+    }
+
+    private static IReadOnlyList<string> ReadBackupUrls(JsonElement element)
+    {
+        var result = new List<string>();
+
+        foreach (var name in new[] { "backup_url", "backupUrl" })
+        {
+            foreach (var value in ReadStringArray(element, name))
+            {
+                if (!string.IsNullOrWhiteSpace(value) && !result.Contains(value))
+                {
+                    result.Add(value);
+                }
             }
         }
 

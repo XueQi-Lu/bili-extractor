@@ -90,6 +90,7 @@ public static class QualitySelector
             DashVideoStreams = availableDash,
             DashAudioStreams = availableAudio,
             MergedVideoUrls = snapshot.MergedUrls,
+            MergedVideoBackupUrls = snapshot.MergedBackupUrls,
             DefaultQualityId = videos.FirstOrDefault(v => v.IsDefault)?.Id ?? 0,
             IsLoggedIn = isLoggedIn,
             Notice = notice,

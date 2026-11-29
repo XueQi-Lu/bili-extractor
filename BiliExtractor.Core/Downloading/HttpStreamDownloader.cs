@@ -65,6 +65,7 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
             {
                 AllowAutoRedirect = true,
                 AutomaticDecompression = DecompressionMethods.All,
+                UseProxy = BiliConstants.UseSystemProxy,
             };
 
             _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };

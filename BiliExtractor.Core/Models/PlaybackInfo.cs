@@ -10,6 +10,8 @@ public sealed class VideoStreamInfo
 
     public string? BackupUrl { get; init; }
 
+    public IReadOnlyList<string> BackupUrls { get; init; } = Array.Empty<string>();
+
     public string Codecs { get; init; } = string.Empty;
 
     public int Bandwidth { get; init; }
@@ -26,6 +28,8 @@ public sealed class AudioStreamInfo
     public string Label { get; init; } = string.Empty;
 
     public string Url { get; init; } = string.Empty;
+
+    public IReadOnlyList<string> BackupUrls { get; init; } = Array.Empty<string>();
 
     public int Bandwidth { get; init; }
 
@@ -53,6 +57,8 @@ public sealed class PlayUrlSnapshot
 
     public List<string> MergedUrls { get; } = new();
 
+    public List<string> MergedBackupUrls { get; } = new();
+
     public List<VideoStreamInfo> DashVideos { get; } = new();
 
     public List<AudioStreamInfo> DashAudios { get; } = new();
@@ -76,6 +82,8 @@ public sealed class PlaybackInfo
     public IReadOnlyList<AudioStreamInfo> DashAudioStreams { get; init; } = Array.Empty<AudioStreamInfo>();
 
     public IReadOnlyList<string> MergedVideoUrls { get; init; } = Array.Empty<string>();
+
+    public IReadOnlyList<string> MergedVideoBackupUrls { get; init; } = Array.Empty<string>();
 
     public int DefaultQualityId { get; init; }
 

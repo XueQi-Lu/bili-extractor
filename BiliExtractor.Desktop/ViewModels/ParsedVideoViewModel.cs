@@ -211,11 +211,12 @@ public sealed partial class ParsedVideoViewModel : ObservableObject
             }
             else if (quality.Id == playback.DefaultQualityId && playback.MergedVideoUrls.Count > 0)
             {
-                requests.Add(DownloadRequest.Video(
-                    Metadata.Title,
-                    quality.Label,
-                    playback.MergedVideoUrls[0],
+                requests.Add(DownloadRequestFactory.FromPlayback(
+                    Metadata,
                     episode,
+                    playback,
+                    quality.Id,
+                    audioId: null,
                     downloadDirectory));
             }
             else
