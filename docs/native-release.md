@@ -15,7 +15,7 @@
 
 - Tag 必须匹配 `native-v<major>.<minor>.<patch>`，可带 `-rc.N` 等预发布后缀。
 - Tag 的数字基线必须等于 `BiliExtractor.Desktop/BiliExtractor.Desktop.csproj` 的 `<Version>`；预发布后缀写入包版本。
-- 首次流程验证计划使用 **`native-v1.0.0-rc.2`**，只生成 Draft Release；不创建正式 `native-v1.0.0` Tag/Release。
+- 首次流程验证计划使用 **`native-v1.0.0-rc.3`**，只生成 Draft Release；不创建正式 `native-v1.0.0` Tag/Release。
 - 正式发布必须由人工审核 Draft 后决定，工作流本身不会公开 Release。
 
 ## 工作流步骤
@@ -77,7 +77,8 @@
 
 ## 流程验证记录
 
-- 2026-11-30：`native-v1.0.0-rc.1` 触发 run `46287707176`，在「确认同名 Release 尚不存在」步骤失败；原因是 `gh release list --json` 不支持 `url` 字段。该次运行在构建前停止，未创建 Release，也未上传产物。修正为 `tagName,isDraft` 后使用 `native-v1.0.0-rc.2` 重试。
+- 2026-11-30：`native-v1.0.0-rc.1` 触发 run `46287707176`，在「确认同名 Release 尚不存在」步骤失败；原因是 `gh release list --json` 不支持 `url` 字段。该次运行在构建前停止，未创建 Release，也未上传产物。
+- 2026-11-30：`native-v1.0.0-rc.2` 触发 run `46288016391`，构建与包校验通过，但在「生成发布说明」读取 FFmpeg 版本时，`Select-Object -First 1` 提前关闭输出管线使退出码判定失败；仍未创建 Release、未上传产物。修正为完整读取 `-version` 输出后取首行，使用 `native-v1.0.0-rc.3` 重试。
 
 ## 人工发布决策
 

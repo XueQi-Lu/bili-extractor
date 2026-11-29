@@ -131,8 +131,10 @@ jobs:
 
           $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           $ffmpeg = 'tools/ffmpeg/win-x64/ffmpeg.exe'
-          $ffmpegLine = (& $ffmpeg -version 2>&1 | Select-Object -First 1)
-          if ($LASTEXITCODE -ne 0 -or $ffmpegLine -notmatch '^ffmpeg version ') {
+          $ffmpegOutput = & $ffmpeg -version 2>&1
+          $ffmpegExitCode = $LASTEXITCODE
+          $ffmpegLine = $ffmpegOutput | Select-Object -First 1
+          if ($ffmpegExitCode -ne 0 -or $ffmpegLine -notmatch '^ffmpeg version ') {
             throw '无法读取内置 FFmpeg 版本'
           }
 
