@@ -34,7 +34,8 @@
 
         <Grid Grid.Row="1" Margin="0,18,0,0" ColumnDefinitions="320,*">
             <Border Grid.Column="0" Classes="card" Margin="0,0,8,0">
-                <StackPanel Spacing="14">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="14">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <PathIcon Data="{StaticResource IconQr}" Classes="icon primary" />
                         <TextBlock Text="扫码登录" Classes="section" VerticalAlignment="Center" />
@@ -60,11 +61,13 @@
                                 Classes="text compact"
                                 AutomationProperties.Name="打开登录页" />
                     </StackPanel>
-                </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
 
             <Border Grid.Column="1" Classes="card" Margin="8,0,0,0">
-                <StackPanel Spacing="12">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <PathIcon Data="{StaticResource IconLink}" Classes="icon primary" />
                         <TextBlock Text="手动登录" Classes="section" VerticalAlignment="Center" />
@@ -98,7 +101,8 @@
                                        VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
-                </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
         </Grid>
     </Grid>

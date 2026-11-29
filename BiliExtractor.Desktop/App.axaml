@@ -289,6 +289,7 @@
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
         </Style>
 
         <Style Selector="Button:disabled">
@@ -313,6 +314,15 @@
             <Setter Property="Opacity" Value="0.5" />
         </Style>
 
+        <Style Selector="Button:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+        </Style>
+
+        <Style Selector="Button.primary:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource OnPrimaryBrush}" />
+        </Style>
+
         <Style Selector="Button.tonal">
             <Setter Property="Background" Value="{DynamicResource PrimaryContainerBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource OnPrimaryContainerBrush}" />
@@ -332,7 +342,7 @@
             <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="10,6" />
-            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="MinHeight" Value="36" />
         </Style>
 
         <Style Selector="Button.text:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -460,8 +470,13 @@
             <Setter Property="SelectionBrush" Value="{DynamicResource PrimaryBrush}" />
         </Style>
 
+        <Style Selector="TextBox:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+
         <Style Selector="TextBox:focus">
             <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
         </Style>
 
         <Style Selector="TextBox.search">
@@ -478,8 +493,17 @@
             <Setter Property="MinHeight" Value="38" />
         </Style>
 
+        <Style Selector="ComboBox:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+
+        <Style Selector="ComboBox:pressed">
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+        </Style>
+
         <Style Selector="ComboBox:focus">
             <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
         </Style>
 
         <Style Selector="ComboBoxItem">
