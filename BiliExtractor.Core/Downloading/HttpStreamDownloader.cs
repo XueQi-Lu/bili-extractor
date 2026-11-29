@@ -50,25 +50,42 @@ public static class BiliStreamHostGuard
 public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
 {
     private const int BufferSize = 81920;
+    private const int MaxRedirects = 5;
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(30);
 
     private readonly HttpClient _http;
     private readonly bool _ownsClient;
     private readonly Func<Uri, bool> _isAllowedHost;
+    private readonly TimeSpan _timeout;
 
-    public HttpStreamDownloader(HttpClient? httpClient = null, Func<Uri, bool>? hostValidator = null)
+    public HttpStreamDownloader(
+        HttpClient? httpClient = null,
+        Func<Uri, bool>? hostValidator = null,
+        TimeSpan? timeout = null)
     {
         _isAllowedHost = hostValidator ?? BiliStreamHostGuard.IsAllowed;
+        _timeout = timeout ?? DefaultTimeout;
+
+        if (_timeout <= TimeSpan.Zero && _timeout != Timeout.InfiniteTimeSpan)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), "下载超时必须大于 0。");
+        }
 
         if (httpClient is null)
         {
             var handler = new HttpClientHandler
             {
-                AllowAutoRedirect = true,
+                // 重定向由下载器逐跳校验，避免 HttpClient 自动跳到未授权域名。
+                AllowAutoRedirect = false,
                 AutomaticDecompression = DecompressionMethods.All,
                 UseProxy = BiliConstants.UseSystemProxy,
             };
 
-            _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+            _http = new HttpClient(handler)
+            {
+                // 下载可能很长；总超时由下面的 linked CTS 精确控制。
+                Timeout = Timeout.InfiniteTimeSpan,
+            };
             _ownsClient = true;
         }
         else
@@ -77,58 +94,189 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
         }
     }
 
+    public TimeSpan DownloadTimeout => _timeout;
+
     public async Task DownloadAsync(
         Uri uri,
         string destinationPath,
         Action<StreamProgress>? onProgress,
         CancellationToken cancellationToken = default)
     {
-        if (!_isAllowedHost(uri))
-        {
-            throw new BiliException(BiliErrorKind.Network, $"不允许的下载域名：{uri.Host}");
-        }
+        ValidateUri(uri, "下载地址");
+        ValidateDestination(destinationPath);
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        request.Headers.TryAddWithoutValidation("User-Agent", BiliConstants.UserAgent);
-        request.Headers.TryAddWithoutValidation("Referer", "https://www.bilibili.com/");
-        request.Headers.TryAddWithoutValidation("Accept", "*/*");
-
-        using var response = await SendWithFriendlyErrorsAsync(request, cancellationToken).ConfigureAwait(false);
-
-        if (!response.IsSuccessStatusCode)
-        {
-            throw BiliErrorMapper.FromHttpStatus((int)response.StatusCode);
-        }
-
-        var total = response.Content.Headers.ContentLength;
         var directory = Path.GetDirectoryName(destinationPath);
-        if (!string.IsNullOrEmpty(directory))
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            directory = Environment.CurrentDirectory;
+        }
+
+        try
         {
             Directory.CreateDirectory(directory);
         }
-
-        await using var file = new FileStream(
-            destinationPath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            BufferSize,
-            useAsync: true);
-
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-
-        var buffer = new byte[BufferSize];
-        long received = 0;
-        int read;
-
-        while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-            received += read;
-            onProgress?.Invoke(new StreamProgress(received, total));
+            throw new BiliException(BiliErrorKind.Storage, $"无法创建下载目录：{ex.Message}", innerException: ex);
         }
 
-        onProgress?.Invoke(new StreamProgress(received, total ?? received));
+        var temporaryPath = Path.Combine(directory, "." + Guid.NewGuid().ToString("N") + ".tmp");
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (_timeout != Timeout.InfiniteTimeSpan)
+        {
+            timeoutCts.CancelAfter(_timeout);
+        }
+
+        var token = timeoutCts.Token;
+
+        try
+        {
+            using var response = await SendFollowingRedirectsAsync(uri, token).ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw BiliErrorMapper.FromHttpStatus((int)response.StatusCode);
+            }
+
+            var total = response.Content.Headers.ContentLength;
+
+            FileStream file;
+            try
+            {
+                file = new FileStream(
+                    temporaryPath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    BufferSize,
+                    useAsync: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new BiliException(BiliErrorKind.Storage, $"无法创建下载临时文件：{ex.Message}", innerException: ex);
+            }
+
+            var received = 0L;
+
+            await using (file)
+            {
+                Stream stream;
+                try
+                {
+                    stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is IOException or HttpRequestException or TimeoutException)
+                {
+                    throw new BiliException(
+                        BiliErrorKind.Network,
+                        "下载连接在传输前中断，请检查网络后重试。",
+                        innerException: ex);
+                }
+
+                await using (stream)
+                {
+                    var buffer = new byte[BufferSize];
+                    int read;
+
+                    while (true)
+                    {
+                        try
+                        {
+                            read = await stream.ReadAsync(buffer, token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            throw;
+                        }
+                        catch (Exception ex) when (ex is IOException or HttpRequestException or TimeoutException)
+                        {
+                            throw new BiliException(
+                                BiliErrorKind.Network,
+                                "下载过程中网络中断，请检查网络后重试。",
+                                innerException: ex);
+                        }
+
+                        if (read == 0)
+                        {
+                            break;
+                        }
+
+                        try
+                        {
+                            await file.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            throw;
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            throw new BiliException(
+                                BiliErrorKind.Storage,
+                                $"写入下载文件失败，请检查磁盘空间和权限：{ex.Message}",
+                                innerException: ex);
+                        }
+
+                        received += read;
+                        onProgress?.Invoke(new StreamProgress(received, total));
+                    }
+                }
+
+                try
+                {
+                    await file.FlushAsync(token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    throw new BiliException(
+                        BiliErrorKind.Storage,
+                        $"刷新下载文件失败，请检查磁盘空间和权限：{ex.Message}",
+                        innerException: ex);
+                }
+            }
+
+            if (total is > 0
+                && received < total
+                && response.Content.Headers.ContentEncoding.Count == 0)
+            {
+                throw new BiliException(BiliErrorKind.Network, "下载不完整，连接提前结束，请重试。");
+            }
+
+            try
+            {
+                File.Move(temporaryPath, destinationPath, overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new BiliException(
+                    BiliErrorKind.Storage,
+                    $"无法保存下载文件，目标文件可能正被占用：{ex.Message}",
+                    innerException: ex);
+            }
+
+            onProgress?.Invoke(new StreamProgress(received, total ?? received));
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new BiliException(
+                BiliErrorKind.Network,
+                _timeout == Timeout.InfiniteTimeSpan
+                    ? "下载超时。"
+                    : $"下载超时（{_timeout.TotalMinutes:0.#} 分钟），请检查网络后重试。");
+        }
+        finally
+        {
+            DeleteIfExists(temporaryPath);
+        }
     }
 
     public void Dispose()
@@ -136,6 +284,58 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
         if (_ownsClient)
         {
             _http.Dispose();
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendFollowingRedirectsAsync(
+        Uri initialUri,
+        CancellationToken cancellationToken)
+    {
+        var current = initialUri;
+
+        for (var redirectCount = 0; ; redirectCount++)
+        {
+            ValidateUri(current, "下载地址");
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, current);
+            request.Headers.TryAddWithoutValidation("User-Agent", BiliConstants.UserAgent);
+            request.Headers.TryAddWithoutValidation("Referer", "https://www.bilibili.com/");
+            request.Headers.TryAddWithoutValidation("Accept", "*/*");
+
+            var response = await SendWithFriendlyErrorsAsync(request, cancellationToken).ConfigureAwait(false);
+
+            if (!IsRedirect(response.StatusCode))
+            {
+                return response;
+            }
+
+            using (response)
+            {
+                var location = response.Headers.Location;
+                if (location is null)
+                {
+                    throw new BiliException(BiliErrorKind.Network, "下载服务器返回了缺少地址的重定向。");
+                }
+
+                Uri next;
+                try
+                {
+                    next = location.IsAbsoluteUri ? location : new Uri(current, location);
+                }
+                catch (UriFormatException ex)
+                {
+                    throw new BiliException(BiliErrorKind.UnsafeRedirect, "下载重定向地址格式无效。", innerException: ex);
+                }
+
+                ValidateRedirect(current, next);
+
+                if (redirectCount >= MaxRedirects)
+                {
+                    throw new BiliException(BiliErrorKind.UnsafeRedirect, "下载重定向次数过多，已终止。");
+                }
+
+                current = next;
+            }
         }
     }
 
@@ -149,9 +349,9 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
                 .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
-            throw new BiliException(BiliErrorKind.Network, "下载超时，请检查网络后重试。");
+            throw;
         }
         catch (HttpRequestException ex)
         {
@@ -159,6 +359,85 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
                 BiliErrorKind.Network,
                 "下载连接失败，请检查网络或系统代理设置后重试。",
                 innerException: ex);
+        }
+    }
+
+    private void ValidateRedirect(Uri current, Uri next)
+    {
+        if (!string.IsNullOrEmpty(next.UserInfo))
+        {
+            throw new BiliException(BiliErrorKind.UnsafeRedirect, "下载重定向包含不受信任的用户信息。");
+        }
+
+        if (next.Scheme != Uri.UriSchemeHttps && next.Scheme != Uri.UriSchemeHttp)
+        {
+            throw new BiliException(BiliErrorKind.UnsafeRedirect, "下载重定向到了不支持的协议。");
+        }
+
+        if (current.Scheme == Uri.UriSchemeHttps && next.Scheme == Uri.UriSchemeHttp)
+        {
+            throw new BiliException(BiliErrorKind.UnsafeRedirect, "下载重定向不允许从 HTTPS 降级到 HTTP。");
+        }
+
+        if (next.Port is not (80 or 443))
+        {
+            throw new BiliException(BiliErrorKind.UnsafeRedirect, "下载重定向端口不受支持。");
+        }
+
+        if (!_isAllowedHost(next))
+        {
+            throw new BiliException(
+                BiliErrorKind.UnsafeRedirect,
+                $"下载重定向到了未授权域名：{next.Host}");
+        }
+    }
+
+    private void ValidateUri(Uri uri, string label)
+    {
+        if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
+        {
+            throw new BiliException(BiliErrorKind.UnsafeRedirect, $"{label}协议不受支持。");
+        }
+
+        if (!string.IsNullOrEmpty(uri.UserInfo)
+            || uri.Port is not (80 or 443)
+            || !_isAllowedHost(uri))
+        {
+            throw new BiliException(BiliErrorKind.UnsafeRedirect, $"{label}域名或端口未授权：{uri.Host}");
+        }
+    }
+
+    private static bool IsRedirect(HttpStatusCode statusCode)
+        => statusCode is HttpStatusCode.MovedPermanently
+            or HttpStatusCode.Found
+            or HttpStatusCode.SeeOther
+            or HttpStatusCode.TemporaryRedirect
+            or HttpStatusCode.PermanentRedirect;
+
+    private static void ValidateDestination(string destinationPath)
+    {
+        if (string.IsNullOrWhiteSpace(destinationPath))
+        {
+            throw new ArgumentException("下载目标路径不能为空。", nameof(destinationPath));
+        }
+    }
+
+    private static void DeleteIfExists(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+            // 进程仍占用时由上层重试或系统清理
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // 同上
         }
     }
 }
