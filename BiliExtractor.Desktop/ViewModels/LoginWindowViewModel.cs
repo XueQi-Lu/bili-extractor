@@ -14,6 +14,7 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
     private readonly BiliSession _session;
     private readonly IDesktopWindowService _windowService;
     private readonly DispatcherTimer _timer;
+    private readonly CancellationTokenSource _lifetime = new();
     private string? _qrCodeKey;
     private DateTimeOffset _expiresAt;
     private bool _polling;
@@ -71,12 +72,23 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
 
         try
         {
-            var qr = await CreateQrWithRetryAsync();
+            var qr = await CreateQrWithRetryAsync(_lifetime.Token);
+            if (_disposed)
+            {
+                return;
+            }
+
             _qrCodeKey = qr.QrCodeKey;
             _expiresAt = qr.ExpiresAt;
             LoginUrl = qr.LoginUrl;
 
             var image = CreateQrBitmap(qr.LoginUrl);
+            if (_disposed)
+            {
+                image.Dispose();
+                return;
+            }
+
             var previous = QrImage;
             QrImage = image;
 
@@ -92,13 +104,27 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
             StatusText = "请使用 B 站手机客户端扫码";
             _timer.Start();
         }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+            // 窗口关闭时取消二维码生成
+        }
         catch (BiliException ex)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             ErrorMessage = ex.Message;
             StatusText = "二维码获取失败";
         }
         catch (Exception ex)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             ErrorMessage = $"二维码生成失败：{ex.Message}";
             StatusText = "二维码获取失败";
         }
@@ -139,11 +165,26 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
 
         try
         {
-            await _session.SetSessDataAsync(sessData);
-            var user = await _session.GetCurrentUserAsync();
+            await _session.SetSessDataAsync(sessData, _lifetime.Token);
+            if (_disposed)
+            {
+                return;
+            }
+
+            var user = await _session.GetCurrentUserAsync(_lifetime.Token);
+            if (_disposed)
+            {
+                return;
+            }
+
             if (user is null)
             {
-                await _session.LogoutAsync();
+                await _session.LogoutAsync(_lifetime.Token);
+                if (_disposed)
+                {
+                    return;
+                }
+
                 StatusText = "登录失败";
                 ErrorMessage = "SESSDATA 无效或已过期。";
                 return;
@@ -152,14 +193,28 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
             StatusText = "登录成功";
             Completed?.Invoke(user);
         }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+            // 窗口关闭时取消手动登录
+        }
         catch (BiliException ex)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             ErrorMessage = ex.Message;
             StatusText = "登录失败";
             await TryLogoutAsync();
         }
         catch (Exception ex)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             ErrorMessage = $"登录失败：{ex.Message}";
             StatusText = "登录失败";
             await TryLogoutAsync();
@@ -191,7 +246,11 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
 
         try
         {
-            var result = await _session.PollLoginAsync(_qrCodeKey);
+            var result = await _session.PollLoginAsync(_qrCodeKey, _lifetime.Token);
+            if (_disposed)
+            {
+                return;
+            }
 
             switch (result.Status)
             {
@@ -216,18 +275,35 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
                     break;
             }
         }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+            // 窗口关闭时取消状态轮询
+        }
         catch (BiliException ex) when (ex.Kind == BiliErrorKind.Network)
         {
-            StatusText = "网络波动，正在重试…";
+            if (!_disposed)
+            {
+                StatusText = "网络波动，正在重试…";
+            }
         }
         catch (BiliException ex)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _timer.Stop();
             ErrorMessage = ex.Message;
             StatusText = "登录状态查询失败";
         }
         catch (Exception ex)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _timer.Stop();
             ErrorMessage = $"登录状态查询失败：{ex.Message}";
             StatusText = "登录状态查询失败";
@@ -238,16 +314,20 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task<LoginQrSession> CreateQrWithRetryAsync()
+    private async Task<LoginQrSession> CreateQrWithRetryAsync(CancellationToken cancellationToken)
     {
         try
         {
-            return await _session.CreateLoginQrAsync();
+            return await _session.CreateLoginQrAsync(cancellationToken);
         }
-        catch (Exception)
+        catch (OperationCanceledException)
         {
-            await Task.Delay(700);
-            return await _session.CreateLoginQrAsync();
+            throw;
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            await Task.Delay(700, cancellationToken);
+            return await _session.CreateLoginQrAsync(cancellationToken);
         }
     }
 
@@ -282,9 +362,12 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
         _disposed = true;
         _timer.Stop();
         _timer.Tick -= OnTimerTick;
+        _lifetime.Cancel();
 
         var image = QrImage;
         QrImage = null;
         image?.Dispose();
+
+        _lifetime.Dispose();
     }
 }

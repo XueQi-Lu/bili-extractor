@@ -1,6 +1,8 @@
 using BiliExtractor.Core.Models;
 using BiliExtractor.Core.Security;
 using BiliExtractor.Core.Services;
+using BiliExtractor.Desktop.Services;
+using BiliExtractor.Desktop.ViewModels;
 
 namespace BiliExtractor.Tests.Support;
 
@@ -11,6 +13,8 @@ internal sealed class StubBiliApiClient : IBiliApiClient
     public bool IsLoggedIn => Credential?.HasSession == true;
 
     public BiliUser? CurrentUser { get; set; }
+
+    public Func<CancellationToken, Task<BiliUser?>>? CurrentUserHandler { get; set; }
 
     public Func<BiliLink, CancellationToken, Task<VideoMetadata>>? ResolveHandler { get; set; }
 
@@ -27,7 +31,8 @@ internal sealed class StubBiliApiClient : IBiliApiClient
             ?? throw new InvalidOperationException("未配置 ResolveHandler。");
 
     public Task<BiliUser?> GetCurrentUserAsync(CancellationToken cancellationToken = default)
-        => Task.FromResult(CurrentUser);
+        => CurrentUserHandler?.Invoke(cancellationToken)
+            ?? Task.FromResult(CurrentUser);
 
     public Task<PlaybackInfo> ProbePlaybackAsync(BiliLink link, EpisodeItem episode, CancellationToken cancellationToken = default)
     {
@@ -78,4 +83,37 @@ internal sealed class StubThumbnailService : IThumbnailService
         int targetHeight,
         CancellationToken cancellationToken = default)
         => Task.FromResult(string.Empty);
+}
+
+internal sealed class StubDesktopWindowService : IDesktopWindowService
+{
+    public Task<string?> PickFolderAsync() => Task.FromResult<string?>(null);
+
+    public Task<LoginResult?> ShowLoginAsync(BiliSession session) => Task.FromResult<LoginResult?>(null);
+
+    public Task ShowSettingsAsync(MainWindowViewModel viewModel) => Task.CompletedTask;
+
+    public void OpenFolder(string path)
+    {
+    }
+
+    public void OpenFile(string path)
+    {
+    }
+
+    public bool TryOpenFile(string path, out string? error)
+    {
+        error = null;
+        return true;
+    }
+
+    public bool TryOpenDirectory(string path, out string? error)
+    {
+        error = null;
+        return true;
+    }
+
+    public void OpenUrl(string url)
+    {
+    }
 }
