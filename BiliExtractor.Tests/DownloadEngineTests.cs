@@ -382,6 +382,52 @@ public class DownloadEngineTests
         }
     }
 
+    [Fact]
+    public async Task ExternalCancellation_CancelsDownloadAndReleasesSlot()
+    {
+        var directory = NewTempDirectory();
+        var downloader = new CancelThenSucceedDownloader();
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = downloader,
+                Muxer = new FakeMuxer(),
+                MaxConcurrency = 1,
+                MaxRetries = 0,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            using var cts = new CancellationTokenSource();
+            var first = engine.Enqueue(
+                DownloadRequest.Video("外部取消", "720P", "https://cdn.example/cancel-token.mp4"),
+                cts.Token);
+
+            await downloader.Started.WaitAsync(TimeSpan.FromSeconds(10));
+            cts.Cancel();
+
+            var canceled = await WaitAsync(engine, first);
+
+            Assert.Equal(DownloadStatus.Canceled, canceled.Status);
+            Assert.True(downloader.ObservedCancellation);
+            Assert.Empty(Directory.GetFiles(directory, "*.part"));
+
+            var second = engine.Enqueue(
+                DownloadRequest.Video("复用槽位", "720P", "https://cdn.example/second.mp4"));
+            var completed = await WaitAsync(engine, second);
+
+            Assert.Equal(DownloadStatus.Completed, completed.Status);
+            Assert.Equal(2, downloader.Calls);
+            Assert.Equal("ok", await File.ReadAllTextAsync(completed.FilePath!));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static Task<DownloadTaskItem> WaitAsync(DownloadEngine engine, DownloadTaskItem task)
         => engine.WaitForAsync(task.Id).WaitAsync(TimeSpan.FromSeconds(10));
 

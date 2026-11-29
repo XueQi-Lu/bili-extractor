@@ -133,6 +133,47 @@ internal sealed class FlakyDownloader : IStreamDownloader
     }
 }
 
+internal sealed class CancelThenSucceedDownloader : IStreamDownloader
+{
+    private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _calls;
+
+    public Task Started => _started.Task;
+
+    public int Calls => Volatile.Read(ref _calls);
+
+    public bool ObservedCancellation { get; private set; }
+
+    public async Task DownloadAsync(
+        Uri uri,
+        string destinationPath,
+        Action<StreamProgress>? onProgress,
+        CancellationToken cancellationToken = default)
+    {
+        var call = Interlocked.Increment(ref _calls);
+        Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+
+        if (call == 1)
+        {
+            await File.WriteAllTextAsync(destinationPath, "partial", cancellationToken);
+            _started.TrySetResult();
+
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                ObservedCancellation = true;
+                throw;
+            }
+        }
+
+        await File.WriteAllTextAsync(destinationPath, "ok", cancellationToken);
+        onProgress?.Invoke(new StreamProgress(2, 2));
+    }
+}
+
 internal sealed class FakeMuxer : IFfmpegMuxer
 {
     private readonly object _lock = new();

@@ -78,6 +78,9 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
     }
 
     public DownloadTaskItem Enqueue(DownloadRequest request)
+        => Enqueue(request, CancellationToken.None);
+
+    public DownloadTaskItem Enqueue(DownloadRequest request, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ValidateRequest(request);
@@ -93,7 +96,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             Episode = request.Episode,
         };
 
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token, cancellationToken);
         var item = new WorkItem(task, request, cts);
 
         lock (_itemsLock)
