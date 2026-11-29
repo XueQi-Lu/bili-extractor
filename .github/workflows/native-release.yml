@@ -88,8 +88,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          $existing = gh release view $tag --json isDraft,url 2>$null
-          if ($LASTEXITCODE -eq 0) {
+          $releases = @(gh release list --limit 200 --json tagName,isDraft,url | ConvertFrom-Json)
+          $existing = $releases | Where-Object { $_.tagName -eq $tag } | Select-Object -First 1
+          if ($existing) {
             throw "Release $tag 已存在，拒绝覆盖或自动删除；请人工处理后再运行。"
           }
           Write-Host "未发现同名 Release，可创建 Draft。"
@@ -180,8 +181,9 @@ jobs:
             throw 'SHA256 校验文件与 ZIP 不一致'
           }
 
-          $existing = gh release view $tag --json isDraft,url 2>$null
-          if ($LASTEXITCODE -eq 0) {
+          $releases = @(gh release list --limit 200 --json tagName,isDraft,url | ConvertFrom-Json)
+          $existing = $releases | Where-Object { $_.tagName -eq $tag } | Select-Object -First 1
+          if ($existing) {
             throw "Release $tag 已存在，拒绝覆盖。"
           }
 
