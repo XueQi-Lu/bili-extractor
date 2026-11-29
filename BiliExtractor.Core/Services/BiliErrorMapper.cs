@@ -22,11 +22,16 @@ public static class BiliErrorMapper
         return new BiliException(kind, text, code);
     }
 
-    public static BiliException FromHttpStatus(int statusCode) => statusCode switch
+    public static BiliException FromHttpStatus(int statusCode)
     {
-        412 => new BiliException(BiliErrorKind.RiskControl, "请求被 B 站风控拦截（HTTP 412），请稍后重试。"),
-        403 => new BiliException(BiliErrorKind.Forbidden, "B 站拒绝了本次请求（HTTP 403）。"),
-        404 => new BiliException(BiliErrorKind.NotFound, "B 站接口不存在（HTTP 404）。"),
-        _ => new BiliException(BiliErrorKind.Network, $"B 站接口请求失败（HTTP {statusCode}）。"),
-    };
+        var (kind, message) = statusCode switch
+        {
+            412 => (BiliErrorKind.RiskControl, "请求被 B 站风控拦截（HTTP 412），请稍后重试。"),
+            403 => (BiliErrorKind.Forbidden, "B 站拒绝了本次请求（HTTP 403）。"),
+            404 => (BiliErrorKind.NotFound, "B 站接口不存在（HTTP 404）。"),
+            _ => (BiliErrorKind.Network, $"B 站接口请求失败（HTTP {statusCode}）。"),
+        };
+
+        return new BiliException(kind, message, httpStatusCode: statusCode);
+    }
 }

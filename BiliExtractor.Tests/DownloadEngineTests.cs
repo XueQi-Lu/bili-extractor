@@ -428,6 +428,52 @@ public class DownloadEngineTests
         }
     }
 
+    [Theory]
+    [InlineData(BiliErrorKind.Forbidden, 403, false)]
+    [InlineData(BiliErrorKind.NotFound, 404, false)]
+    [InlineData(BiliErrorKind.Network, 0, true)]
+    [InlineData(BiliErrorKind.Network, 500, true)]
+    [InlineData(BiliErrorKind.RiskControl, 412, true)]
+    public async Task RetryPolicy_ControlsAttemptCount(
+        BiliErrorKind kind,
+        int httpStatusCode,
+        bool retryable)
+    {
+        var directory = NewTempDirectory();
+        var downloader = new FailingDownloader(
+            () => new BiliException(
+                kind,
+                $"模拟错误 {httpStatusCode}",
+                httpStatusCode: httpStatusCode == 0 ? null : httpStatusCode));
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = downloader,
+                Muxer = new FakeMuxer(),
+                MaxRetries = 2,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            var task = engine.Enqueue(DownloadRequest.Video(
+                "策略测试",
+                "720P",
+                "https://cdn.example/policy.mp4"));
+
+            var finished = await WaitAsync(engine, task);
+
+            Assert.Equal(DownloadStatus.Failed, finished.Status);
+            Assert.Equal(retryable ? 3 : 1, downloader.Calls);
+            Assert.Equal(retryable ? 2 : 0, finished.RetryCount);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static Task<DownloadTaskItem> WaitAsync(DownloadEngine engine, DownloadTaskItem task)
         => engine.WaitForAsync(task.Id).WaitAsync(TimeSpan.FromSeconds(10));
 

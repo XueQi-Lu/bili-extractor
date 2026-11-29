@@ -1,6 +1,7 @@
 using System.Net;
 using BiliExtractor.Core.Models;
 using BiliExtractor.Core.Networking;
+using BiliExtractor.Core.Services;
 
 namespace BiliExtractor.Core.Downloading;
 
@@ -97,9 +98,7 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
 
         if (!response.IsSuccessStatusCode)
         {
-            throw new BiliException(
-                BiliErrorKind.Network,
-                $"下载失败（HTTP {(int)response.StatusCode}）。");
+            throw BiliErrorMapper.FromHttpStatus((int)response.StatusCode);
         }
 
         var total = response.Content.Headers.ContentLength;

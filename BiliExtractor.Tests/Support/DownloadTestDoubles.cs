@@ -174,6 +174,29 @@ internal sealed class CancelThenSucceedDownloader : IStreamDownloader
     }
 }
 
+internal sealed class FailingDownloader : IStreamDownloader
+{
+    private readonly Func<Exception> _error;
+    private int _calls;
+
+    public FailingDownloader(Func<Exception> error)
+    {
+        _error = error;
+    }
+
+    public int Calls => Volatile.Read(ref _calls);
+
+    public Task DownloadAsync(
+        Uri uri,
+        string destinationPath,
+        Action<StreamProgress>? onProgress,
+        CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _calls);
+        return Task.FromException(_error());
+    }
+}
+
 internal sealed class FakeMuxer : IFfmpegMuxer
 {
     private readonly object _lock = new();

@@ -319,7 +319,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             {
                 throw;
             }
-            catch (Exception ex) when (attempt < _options.MaxRetries)
+            catch (Exception ex) when (attempt < _options.MaxRetries && RetryPolicy.ShouldRetry(ex))
             {
                 attempt++;
                 item.TaskItem.RetryCount = attempt;
@@ -329,7 +329,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
 
                 if (_options.RetryDelay > TimeSpan.Zero)
                 {
-                    var delay = TimeSpan.FromMilliseconds(_options.RetryDelay.TotalMilliseconds * attempt);
+                    var delay = RetryPolicy.GetDelay(_options.RetryDelay, attempt);
                     await Task.Delay(delay, token).ConfigureAwait(false);
                 }
             }

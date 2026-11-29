@@ -23,14 +23,22 @@ public enum BiliErrorKind
 
 public sealed class BiliException : Exception
 {
-    public BiliException(BiliErrorKind kind, string message, int? apiCode = null, Exception? innerException = null)
+    public BiliException(
+        BiliErrorKind kind,
+        string message,
+        int? apiCode = null,
+        Exception? innerException = null,
+        int? httpStatusCode = null)
         : base(message, innerException)
     {
         Kind = kind;
         ApiCode = apiCode;
+        HttpStatusCode = httpStatusCode;
     }
 
     public BiliErrorKind Kind { get; }
 
     public int? ApiCode { get; }
+
+    public int? HttpStatusCode { get; }
 }
