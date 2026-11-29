@@ -2,14 +2,14 @@
 
 ## 流程边界
 
-| 项目 | Electron 旧版 | .NET 原生版 |
-|---|---|---|
-| 工作流 | `.github/workflows/build-exe.yml` | `.github/workflows/native-release.yml` |
-| Tag 规则 | `v*` | 仅 `native-v*` |
-| 发布行为 | 保持原样，不改动 | 始终先创建 **Draft Release** |
-| 产物 | 既有 EXE/安装包 | Windows x64 自包含 ZIP + `SHA256SUMS-native.txt` |
+| 项目 | .NET 原生版 |
+|---|---|
+| 工作流 | `.github/workflows/native-release.yml` |
+| Tag 规则 | 仅 `native-v*` |
+| 发布行为 | 始终先创建 **Draft Release** |
+| 产物 | Windows x64 自包含 ZIP + `SHA256SUMS-native.txt` |
 
-两者 Tag 前缀不重叠：`native-v1.0.0-rc.1` 不会触发 Electron 的 `v*` 工作流，旧 Release 不会被覆盖或删除。
+工作流只处理 `native-v*`；历史 `v*` Tag 与已发布 Release 不删除、不覆盖、不回写。
 
 ## Tag 与版本规则
 
@@ -22,7 +22,7 @@
 ## 当前分支、Draft 与构建工具链
 
 - `native-v1.0.0-rc.3` 指向 `f5baee7f35c9058dce91dd1ea20f21a3a58d3b70`。
-- 本阶段开始基线为 `d2b5cca`，当时该 Tag 落后 **5 个提交**；本阶段（Avalonia 12 与窗口/队列生命周期）提交后为 **6 个提交**。
+- 本阶段开始为 10 个提交，第九阶段清理提交后为 **11 个提交**；以 `git rev-list --count f5baee7..HEAD` 为准。
 - 现有 Draft 的 ZIP/SHA 资产保持不变；**不要修改、覆盖或公开它**。
 - 本分支已升级到 Avalonia **12.2.0**；应用目标仍为 **net8.0**，但构建需要 **.NET 10 SDK**（Avalonia 12 analyzer 需要 Roslyn 4.14）。CI 同时安装 .NET 10 SDK 与 .NET 8 运行时。
 - 本轮不创建新 Tag、不创建正式 Release，也不重新生成 Draft。
@@ -41,7 +41,7 @@
    - FFmpeg 可执行
    - EXE 文件版本与 Tag 基线一致
    - ZIP 与 `SHA256SUMS-native.txt` 哈希一致
-   - 不存在 PDB、Node.js、Electron、`node_modules`、`.tmp`、`.part`、`.partial`
+   - 不存在 PDB、旧版运行时残留、`node_modules`、`.tmp`、`.part`、`.partial`
 8. 使用 `docs/release-notes-native-template.md` 生成发布说明，包含：
    - 构建版本
    - 源码提交 SHA

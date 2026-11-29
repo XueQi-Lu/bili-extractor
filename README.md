@@ -1,20 +1,17 @@
 # 提炼 · B 站视频 / 音频 / 封面提取（原生版）
 
 [![Native .NET CI](https://github.com/ailciat/bili-extractor/actions/workflows/dotnet-ci.yml/badge.svg)](https://github.com/ailciat/bili-extractor/actions/workflows/dotnet-ci.yml)
-[![Electron CI](https://github.com/ailciat/bili-extractor/actions/workflows/ci.yml/badge.svg)](https://github.com/ailciat/bili-extractor/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1976d2.svg)](LICENSE)
 
-本仓库现在以 **.NET 原生版** 为主：Avalonia 12 + .NET 8 目标 + Google / Material 3 界面。粘贴 B 站链接，选好画质，把视频 / 音频 / 封面保存到本机；支持批量处理与扫码登录。文件只落在自己的硬盘上。
+仓库只包含 **.NET 原生桌面版**：Avalonia 12 + .NET 8 目标 + Google / Material 3 界面。粘贴 B 站链接，选好画质，把视频 / 音频 / 封面保存到本机；支持批量处理与扫码登录。文件只落在自己的硬盘上。
 
 - 项目地址：<https://github.com/ailciat/bili-extractor>
-- 本阶段原生版版本：见 `BiliExtractor.Desktop/BiliExtractor.Desktop.csproj`
-- 现有原生 Draft：`native-v1.0.0-rc.3`（Tag 指向 `f5baee7`，未公开；不要当作正式发布）
-
-> 旧的 Electron 版本仍保留原有 `v*` Tag 与 Release；本 README 的原生版运行方式、凭据和路径与旧版不同，请按版本区分。
+- 当前版本：见 `BiliExtractor.Desktop/BiliExtractor.Desktop.csproj`
+- 现有原生 Draft：`native-v1.0.0-rc.3`（未公开；不要当作正式发布）
 
 ## 快速开始（Windows x64）
 
-原生便携包名称：
+便携包名称：
 
 ```text
 bili-extractor-native-<版本>-win-x64.zip
@@ -26,14 +23,13 @@ bili-extractor-native-<版本>-win-x64.zip
 BiliExtractor.Desktop.exe
 ```
 
-- 无需安装 Node.js、Electron 或 .NET 运行时；包内自带 .NET 运行时与 FFmpeg。
+- 无需安装 .NET 运行时；包内自带 .NET 运行时与 FFmpeg。
 - 首次运行若 SmartScreen 提示，选择「更多信息 → 仍要运行」。
-- 原生版默认下载目录：`C:\Users\<用户名>\Videos\BiliExtractor`，可在设置中修改。
-- 原生版没有旧 Electron 的 `config.json`、`启动.bat`、`server.js` 依赖。
+- 默认下载目录：`C:\Users\<用户名>\Videos\BiliExtractor`，可在设置中修改。
 
 ### 从源码运行（开发）
 
-构建原生版需要 **.NET 10 SDK**（Avalonia 12 的 XAML 生成器需要 Roslyn 4.14）；应用目标仍是 **net8.0**，发布包使用 .NET 8 自包含运行时。
+构建需要 **.NET 10 SDK**（Avalonia 12 的 XAML 生成器需要 Roslyn 4.14）；应用目标仍是 **net8.0**，发布包使用 .NET 8 自包含运行时。
 
 ```bash
 dotnet restore BiliExtractor.sln
@@ -48,7 +44,7 @@ Windows x64 便携包：
 ./scripts/publish-native.ps1
 ```
 
-生成 `artifacts/bili-extractor-native-<版本>-win-x64.zip` 与 `SHA256SUMS-native.txt`。
+生成 `artifacts/bili-extractor-native-<版本>-win-x64.zip` 与 `SHA256SUMS-native.txt`。可用 `./scripts/verify-native-package.ps1` 校验 ZIP 与文件清单。
 
 ## 功能
 
@@ -81,18 +77,17 @@ https://www.bilibili.com/bangumi/play/ep123456
 
 - 点击右上角账号状态，用 B 站手机客户端扫码确认。
 - 无法扫码时可在登录窗口手动填写 `SESSDATA` / 完整 Cookie。
-- 原生版 Windows 优先使用 **DPAPI**，文件为  
+- Windows 优先使用 **DPAPI**，文件为  
   `%LOCALAPPDATA%\BiliExtractor\credential.dpapi`。
 - 非 Windows 或系统安全存储不可用时，使用 **AES-256-GCM** 加密文件  
   `%LOCALAPPDATA%\BiliExtractor\credential.aes`。
-- 不读取、不迁移、不解密旧 Electron 的 `config.json`。
 - 设置保存在 `%LOCALAPPDATA%\BiliExtractor\settings.json`。
 
 > 720P 及以下通常是可直接下载的合并流；更高画质为 DASH 分离流，由内置 FFmpeg 无损封装为 MP4。
 
 ## 文件与命名
 
-原生版默认下载目录：
+默认下载目录：
 
 ```text
 C:\Users\<用户名>\Videos\BiliExtractor
@@ -109,47 +104,42 @@ C:\Users\<用户名>\Videos\BiliExtractor
 
 清晰度标注为**实际下载到的档位**；重名自动加 `(1)`、`(2)`，并发下载不会互相覆盖。清理队列记录不会删除已完成文件。
 
-## 原生项目结构
+## 项目结构
 
 ```text
 bili-extractor/
 ├── BiliExtractor.Core/       # 链接解析、B 站 API/WBI、登录、下载引擎、FFmpeg、凭据
-├── BiliExtractor.Desktop/    # Avalonia 12 原生桌面 UI、MVVM、主题、窗口
+├── BiliExtractor.Desktop/    # Avalonia 12 桌面 UI、MVVM、主题、窗口
 ├── BiliExtractor.Tests/      # 核心与桌面展示层测试
 ├── scripts/
 │   ├── fetch-ffmpeg.ps1
 │   ├── publish-native.ps1
-│   └── verify-native-package.ps1
-├── tools/ffmpeg/              # 独立 FFmpeg 二进制
-├── docs/                      # 原生验收、Release、UI 文档与截图
-├── artifacts/                 # 本地构建输出（不入库）
-├── global.json                # .NET 10 SDK 构建固定版本
-├── Directory.Packages.props   # 集中 NuGet 版本
+│   ├── verify-native-package.ps1
+│   └── backup-appdata.ps1
+├── tools/ffmpeg/             # 独立 FFmpeg 二进制（按脚本约定下载）
+├── docs/                     # 原生验收、Release、UI 文档与截图
+├── .github/workflows/
+│   ├── dotnet-ci.yml         # 原生构建、测试与便携包校验
+│   └── native-release.yml    # native-v* Tag 的 Draft Release
+├── artifacts/                # 本地构建输出（不入库）
+├── global.json               # .NET 10 SDK 构建固定版本
+├── Directory.Packages.props  # 集中 NuGet 版本
 └── BiliExtractor.sln
 ```
 
-原生 CI：`.github/workflows/dotnet-ci.yml`  
-原生 Draft Release：`.github/workflows/native-release.yml`  
-Electron 旧流程：`.github/workflows/ci.yml`、`build-exe.yml`（保持原样）
+## CI 与发布
 
-## 旧 Electron 版本
-
-旧版仍可从原有 `v*` Release 获取，使用 Node/Electron 结构：
-
-- 旧包名：`bili-extractor-v<版本>-win32-x64.zip`
-- 旧凭据：`config.json`（AES-256-GCM）
-- 旧启动脚本：`启动.bat` / `start.sh`
-- 旧项目入口：`server.js`、`public/`、`electron/`
-
-新旧版本不要混用安装目录、凭据或发布说明。
+- Native .NET CI：`.github/workflows/dotnet-ci.yml`，构建、测试、下载 FFmpeg、生成并校验 Windows x64 便携包。
+- 原生发布：`.github/workflows/native-release.yml`，只响应 `native-v*`，先创建 **Draft Release**，人工审核后再决定是否公开。
+- 历史 `v*` Tag 与已发布 Release 不做删除或覆盖。
 
 ## 安全说明
 
 - 下载器只允许 HTTPS（端口 443）/ HTTP（端口 80）的 B 站及 CDN 域名。
 - 每跳重定向都会重新校验协议、端口、主机与用户信息，不允许 HTTPS 降级。
 - 下载使用同目录临时文件与原子替换；取消/失败会清理 `.part` / `.tmp`。
-- 原生凭据优先使用系统安全存储，不记录 SESSDATA/Cookie。
-- 应用不监听本地端口；不存在旧 Electron 的本地 HTTP 服务入口。
+- 凭据优先使用系统安全存储，不记录 SESSDATA/Cookie。
+- 应用不监听本地端口，不启动本地服务。
 
 ## 常见问题
 

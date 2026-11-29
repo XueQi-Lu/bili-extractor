@@ -28,17 +28,16 @@
 - **不是全新 Windows VM**：本机安装有 .NET SDK、Node.js 等开发环境
 - 应用从 ZIP 解压到 `%TEMP%` 临时目录运行；子进程 `PATH` 仅 `C:\Windows\System32;C:\Windows`
 - 下载测试使用 `BILI_NO_PROXY=1` 绕过本机故障代理；该代理会把部分 B 站 CDN 指向 TLS 故障节点
-- 未使用旧 Electron 凭据、未修改 Electron 用户数据
+- 未使用旧版本地凭据、未修改旧版用户数据
 
 ## 自动化测试
 
 ```text
 dotnet build BiliExtractor.sln -c Release   → 0 警告 / 0 错误
 dotnet test  BiliExtractor.sln -c Release   → 200 通过 / 0 失败 / 0 跳过
-
-npm run check → 通过
-npm test      → 18 通过 / 0 失败
 ```
+
+> 历史记录：当时还运行过旧版 Node 自检；该体系已在第九阶段退役，当前仓库只保留 .NET 测试。
 
 自动化覆盖：下载临时文件/原子替换、网络与本地存储错误分类、超时、取消、重定向与 scheme/port、凭证最新记录选择、DPAPI 更新/删除、设置、缩略图缓存等。
 
@@ -55,7 +54,7 @@ npm test      → 18 通过 / 0 失败
 | 异常覆盖/清空检查 | **通过（自动化）** | `SecureCredentialStore` 多后端加载改选 `SavedAt` 最新；DPAPI 更新/删除、旧后端遮蔽场景均有测试 |
 | 安全测试流程 | **通过** | 新增 `scripts/backup-appdata.ps1`：复制后逐文件 SHA256 校验；校验失败立即终止；只有显式 `-RemoveSource` 才删除。本轮未删除应用数据目录 |
 
-> 说明：上一轮误删的原生凭据已通过本次重新扫码恢复；未读取或解密旧 Electron 凭据。
+> 说明：上一轮误删的原生凭据已通过本次重新扫码恢复；未读取或解密旧版凭据。
 
 ## P1 登录后下载验收（真实 B 站）
 
@@ -82,7 +81,7 @@ npm test      → 18 通过 / 0 失败
 
 | 项目 | 结果 | 原因 |
 |---|---|---|
-| 全新 Windows 11 x64 VM、无 .NET SDK/Node/Electron | **未测试** | 当前无可用干净 VM；用户确认无法提供 |
+| 全新 Windows 11 x64 VM、无 .NET SDK 与旧版运行时 | **未测试** | 当前无可用干净 VM；用户确认无法提供 |
 | 从最终 ZIP 在干净环境直接启动 | **未测试** | 同上；仅在本机以 Node-free PATH 运行自包含包，不能等同干净系统 |
 | 干净环境登录/1080P/取消/重启 | **未测试** | 依赖干净 VM，未伪造结果 |
 
@@ -110,7 +109,7 @@ Artifact 元数据：ID `15319731206`，名称 `bili-extractor-native-ci-win-x64
 |---|---|
 | EXE 存在且启动 | 通过 |
 | FFmpeg 存在并可执行 | 通过 |
-| 无 Node.js / Electron / node_modules | 通过 |
+| 无旧版运行时 / `node_modules` 残留 | 通过 |
 | 无 PDB / `.tmp` / `.part` | 通过（0 个） |
 | ZIP 解压 | 通过（临时目录运行） |
 | SHA256 与 `SHA256SUMS-native.txt` 一致 | 通过（本地包） |
@@ -125,7 +124,7 @@ Artifact 元数据：ID `15319731206`，名称 `bili-extractor-native-ci-win-x64
 
 ## 发布策略
 
-- 保持旧 Electron `v*` Tag 与 Release 不变，未替换正式发行流程。
+- 历史 `v*` Tag 与 Release 保持不变，未替换正式发行流程。
 - 独立原生工作流为 `.github/workflows/native-release.yml`，只响应 `native-v*`，只创建 Draft Release；详见 `docs/native-release.md`。
 - 未创建正式 `native-v1.0.0` Tag/Release。`native-v1.0.0-rc.1` 在构建前因 Release 检查字段错误失败，`native-v1.0.0-rc.2` 在包校验后、生成说明时因 FFmpeg 版本捕获方式失败；两者均未创建 Release。`native-v1.0.0-rc.3` run `46288456085` 成功并创建了未公开 Draft（132 秒），尚无公开/正式 Release。
 - Draft 自动构建、校验、上传成功不等于 P2/P3 通过；本次只下载了 112 B 的 SHA 文件，未完整下载 116 MB ZIP。只有 P2/P3 等阻塞项真正通过并人工审核后，才可公开 Release。
