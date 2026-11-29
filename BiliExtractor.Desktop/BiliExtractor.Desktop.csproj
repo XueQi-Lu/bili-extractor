@@ -1,0 +1,63 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- 視窗以建構子注入 ViewModel，不透過 XAML 執行階段載入器建立 -->
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <LegacyFfmpegExecutable>ffmpeg</LegacyFfmpegExecutable>
+    <LegacyFfmpegExecutable Condition="$([MSBuild]::IsOSPlatform('Windows'))">ffmpeg.exe</LegacyFfmpegExecutable>
+    <LegacyFfmpegPackage Condition="'$(NETCoreSdkRuntimeIdentifier)' == 'win-x64'">win32-x64</LegacyFfmpegPackage>
+    <LegacyFfmpegPackage Condition="'$(NETCoreSdkRuntimeIdentifier)' == 'win-x86'">win32-ia32</LegacyFfmpegPackage>
+    <LegacyFfmpegPackage Condition="'$(NETCoreSdkRuntimeIdentifier)' == 'win-arm64'">win32-arm64</LegacyFfmpegPackage>
+    <LegacyFfmpegPackage Condition="'$(NETCoreSdkRuntimeIdentifier)' == 'osx-x64'">darwin-x64</LegacyFfmpegPackage>
+    <LegacyFfmpegPackage Condition="'$(NETCoreSdkRuntimeIdentifier)' == 'osx-arm64'">darwin-arm64</LegacyFfmpegPackage>
+    <LegacyFfmpegPackage Condition="'$(NETCoreSdkRuntimeIdentifier)' == 'linux-x64'">linux-x64</LegacyFfmpegPackage>
+    <LegacyFfmpegPackage Condition="'$(NETCoreSdkRuntimeIdentifier)' == 'linux-arm64'">linux-arm64</LegacyFfmpegPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="tools\ffmpeg\**\*"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="tools\ffmpeg\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BiliExtractor.Core\BiliExtractor.Core.csproj" />
+  </ItemGroup>
+
+  <Target Name="CopyLegacyFfmpeg"
+          AfterTargets="Build"
+          Condition="'$(LegacyFfmpegPackage)' != '' and Exists('$(MSBuildProjectDirectory)\..\node_modules\@ffmpeg-installer\$(LegacyFfmpegPackage)\$(LegacyFfmpegExecutable)')">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\node_modules\@ffmpeg-installer\$(LegacyFfmpegPackage)\$(LegacyFfmpegExecutable)"
+          DestinationFolder="$(OutDir)ffmpeg\$(NETCoreSdkRuntimeIdentifier)"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyLegacyFfmpegToPublish"
+          AfterTargets="Publish"
+          Condition="'$(LegacyFfmpegPackage)' != '' and Exists('$(MSBuildProjectDirectory)\..\node_modules\@ffmpeg-installer\$(LegacyFfmpegPackage)\$(LegacyFfmpegExecutable)')">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\node_modules\@ffmpeg-installer\$(LegacyFfmpegPackage)\$(LegacyFfmpegExecutable)"
+          DestinationFolder="$(PublishDir)ffmpeg\$(NETCoreSdkRuntimeIdentifier)"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

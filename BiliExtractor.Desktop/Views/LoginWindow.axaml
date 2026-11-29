@@ -1,0 +1,78 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:BiliExtractor.Desktop.ViewModels"
+        mc:Ignorable="d" d:DesignWidth="760" d:DesignHeight="540"
+        x:Class="BiliExtractor.Desktop.Views.LoginWindow"
+        x:DataType="vm:LoginWindowViewModel"
+        Title="登录哔哩哔哩"
+        Width="760" Height="540"
+        MinWidth="720" MinHeight="500"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid Margin="24" RowDefinitions="Auto,*">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Border Classes="logo">
+                    <TextBlock Text="B"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource OnPrimaryBrush}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="登录哔哩哔哩" Classes="title" />
+                    <TextBlock Text="扫码或填写 SESSDATA，登录后解锁 1080P 及以上画质" Classes="caption" />
+                </StackPanel>
+            </StackPanel>
+            <Button Grid.Column="2" Content="关闭" Command="{Binding CloseCommand}" Classes="text" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="0,16,0,0" ColumnDefinitions="300,*">
+            <Border Grid.Column="0" Classes="card" Margin="0,0,8,0">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="扫码登录" Classes="section" />
+                    <Border Classes="panel" Padding="14">
+                        <StackPanel Spacing="12" HorizontalAlignment="Center">
+                            <Border Classes="qrSurface">
+                                <Image Source="{Binding QrImage}" Width="200" Height="200" />
+                            </Border>
+                            <TextBlock Text="{Binding StatusText}" HorizontalAlignment="Center" FontWeight="SemiBold" />
+                            <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
+                                <Button Content="刷新二维码" Command="{Binding RefreshQrCommand}" Classes="tonal" Padding="12,6" FontSize="12" />
+                                <Button Content="打开登录页" Command="{Binding OpenLoginPageCommand}" Classes="text" FontSize="12" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="1" Classes="card" Margin="8,0,0,0">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="手动登录" Classes="section" />
+                    <TextBlock Text="粘贴 SESSDATA，或整段 Cookie / 登录跳转链接"
+                               Classes="caption" TextWrapping="Wrap" />
+                    <TextBox Text="{Binding SessDataInput, Mode=TwoWay}"
+                             Watermark="SESSDATA=..."
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             Height="120" />
+                    <Button Content="使用 SESSDATA 登录"
+                            Command="{Binding ManualLoginCommand}"
+                            Classes="primary"
+                            HorizontalAlignment="Left" />
+                    <TextBlock Text="{Binding ErrorMessage}"
+                               Classes="errorText"
+                               IsVisible="{Binding HasError}" />
+                    <Border Classes="panel" Padding="12">
+                        <TextBlock Text="提示：优先推荐扫码登录；手动填写时请确认 Cookie 尚未过期。"
+                                   Classes="caption" TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

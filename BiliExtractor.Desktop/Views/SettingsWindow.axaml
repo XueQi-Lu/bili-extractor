@@ -1,0 +1,71 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:BiliExtractor.Desktop.ViewModels"
+        mc:Ignorable="d" d:DesignWidth="480" d:DesignHeight="600"
+        x:Class="BiliExtractor.Desktop.Views.SettingsWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="设置"
+        Width="480" Height="600"
+        MinWidth="440" MinHeight="540"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+            <StackPanel Spacing="3">
+                <TextBlock Text="设置" Classes="title" />
+                <TextBlock Text="外观、下载位置与账户" Classes="caption" />
+            </StackPanel>
+
+            <Border Grid.Row="1" Classes="card" Margin="0,16,0,0">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="外观" Classes="section" />
+                    <Border Classes="segment" HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <RadioButton Classes="segment" GroupName="theme" Content="浅色" IsChecked="{Binding IsLightTheme}" />
+                            <RadioButton Classes="segment" GroupName="theme" Content="深色" IsChecked="{Binding IsDarkTheme}" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="主题会立即应用，并保存到本地设置。" Classes="caption" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="2" Classes="card" Margin="0,12,0,0">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="下载位置" Classes="section" />
+                    <Border Classes="panel" Padding="12,7">
+                        <TextBlock Text="{Binding DownloadDirectory}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Content="选择文件夹" Command="{Binding ChooseFolderCommand}" Classes="tonal" Padding="14,6" />
+                        <Button Content="打开文件夹" Command="{Binding OpenFolderCommand}" Classes="text" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="3" Classes="card" Margin="0,12,0,0">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="账户" Classes="section" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Border Classes="statusDot" Classes.online="{Binding IsLoggedIn}" />
+                        <TextBlock Text="{Binding LoginStatusText}" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" MaxWidth="340" />
+                    </StackPanel>
+                    <TextBlock Text="登录后可下载 1080P 及以上清晰度与高音质音频。"
+                               Classes="caption" TextWrapping="Wrap" />
+                    <Button Content="退出登录"
+                            Command="{Binding LogoutCommand}"
+                            Classes="tonal"
+                            IsVisible="{Binding IsLoggedIn}"
+                            HorizontalAlignment="Left"
+                            Padding="14,6" />
+                </StackPanel>
+            </Border>
+
+            <Button Grid.Row="4" Content="关闭" Classes="text" Click="OnCloseClick"
+                    HorizontalAlignment="Right" Margin="0,16,0,0" />
+        </Grid>
+    </ScrollViewer>
+</Window>

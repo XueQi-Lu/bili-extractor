@@ -20,5 +20,12 @@ Thumbs.db
 .vscode/
 .idea/
 
+# .NET 构建产物
+bin/
+obj/
+TestResults/
+*.user
+.vs/
+
 # 打包产物（npm run pack 生成）
 dist/
