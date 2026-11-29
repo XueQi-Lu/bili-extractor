@@ -203,6 +203,20 @@ public class ParsedVideoViewModelProbeTests
         Assert.Equal(2, api.ProbeCount);
     }
 
+    [Fact]
+    public void Dispose_CanBeCalledTwice()
+    {
+        using var session = NewSession(out _);
+        var item = NewItem(session);
+
+        item.Dispose();
+        item.Dispose();
+
+        Assert.False(item.IsProbing);
+        Assert.Null(item.SelectedQuality);
+        Assert.Null(item.ErrorMessage);
+    }
+
     private static BiliSession NewSession(out StubBiliApiClient api)
     {
         api = new StubBiliApiClient();

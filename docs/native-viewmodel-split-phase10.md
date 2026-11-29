@@ -16,7 +16,7 @@ XAML 绑定名保持不变：主 ViewModel 通过代理属性与命令实例继�
 | 文件 | 拆分前 | 拆分后 |
 |---|---:|---:|
 | `MainWindowViewModel.cs` | 686 | 502 |
-| `VideoParsingViewModel.cs` | — | 357 |
+| `VideoParsingViewModel.cs` | — | 371 |
 | `AccountSessionViewModel.cs` | — | 206 |
 | `DownloadQueueViewModel.cs` | 442 | 442 |
 

@@ -37,7 +37,7 @@
 
 - `.gitignore` 删除旧版 `config.json` / `config.json.*` 规则；旧版本地配置已备份到 `%LOCALAPPDATA%\bili-extractor-legacy-backup` 后移出仓库。
 - 原生构建产物、FFmpeg 二进制与发布产物忽略规则保留。
-- 文档中的 ViewModel 行数已校准：`MainWindowViewModel` 502、`VideoParsingViewModel` 357、`AccountSessionViewModel` 206、`DownloadQueueViewModel` 442。
+- 文档中的 ViewModel 行数已校准：`MainWindowViewModel` 502、`VideoParsingViewModel` 371、`AccountSessionViewModel` 206、`DownloadQueueViewModel` 442。
 - 未发现旧 Web / Electron 的有效入口引用；历史验收文档保留历史说明。
 
 ## 五、约束

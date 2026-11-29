@@ -82,9 +82,7 @@ public sealed partial class VideoParsingViewModel : ObservableObject, IDisposabl
             var token = linked.Token;
             var generation = Interlocked.Increment(ref _generation);
 
-            ReleaseThumbnails(ParsedItems);
-            UnsubscribeItems(ParsedItems);
-            ParsedItems.Clear();
+            ClearResults();
 
             var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var succeeded = 0;
@@ -254,7 +252,6 @@ public sealed partial class VideoParsingViewModel : ObservableObject, IDisposabl
             foreach (ParsedVideoViewModel item in e.OldItems)
             {
                 item.PropertyChanged -= OnParsedItemPropertyChanged;
-                item.Dispose();
             }
         }
 
@@ -289,6 +286,28 @@ public sealed partial class VideoParsingViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(ParsedSelectedEpisodeCount));
         OnPropertyChanged(nameof(ParsedTotalEpisodeCount));
         OnPropertyChanged(nameof(ParsedSelectionSummary));
+    }
+
+    private void ClearResults()
+    {
+        var previous = ParsedItems.ToList();
+        DisposeResults(previous);
+        ParsedItems.Clear();
+    }
+
+    private void DisposeResults(IReadOnlyCollection<ParsedVideoViewModel> items)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        UnsubscribeItems(items);
+        ReleaseThumbnails(items);
+        foreach (var item in items)
+        {
+            item.Dispose();
+        }
     }
 
     private void UnsubscribeItems(IEnumerable<ParsedVideoViewModel> items)
@@ -346,12 +365,7 @@ public sealed partial class VideoParsingViewModel : ObservableObject, IDisposabl
         ParsedItems.CollectionChanged -= OnParsedItemsChanged;
 
         var items = ParsedItems.ToList();
-        UnsubscribeItems(items);
-        ReleaseThumbnails(items);
-        foreach (var item in items)
-        {
-            item.Dispose();
-        }
+        DisposeResults(items);
 
         _lifetime.Dispose();
     }
