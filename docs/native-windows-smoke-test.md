@@ -114,5 +114,5 @@ Artifact 元数据：ID `15319731206`，名称 `bili-extractor-native-ci-win-x64
 
 - 保持旧 Electron `v*` Tag 与 Release 不变，未替换正式发行流程。
 - 独立原生工作流为 `.github/workflows/native-release.yml`，只响应 `native-v*`，只创建 Draft Release；详见 `docs/native-release.md`。
-- 未创建正式 `native-v1.0.0` Tag/Release。计划使用 `native-v1.0.0-rc.1` Draft 候选验证流程；尚未创建 Tag/Release，不构成正式发布。
+- 未创建正式 `native-v1.0.0` Tag/Release。`native-v1.0.0-rc.1` Tag 已创建但工作流因检查脚本字段错误在构建前失败，未创建 Release；修正后计划使用 `native-v1.0.0-rc.2` Draft 候选验证流程。尚无 Draft/正式 Release。
 - Draft 自动构建、校验、上传成功不等于 P2/P3 通过；只有 P2/P3 等阻塞项真正通过并人工审核后，才可公开 Release。
