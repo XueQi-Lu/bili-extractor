@@ -16,10 +16,6 @@ Thumbs.db
 *.part
 *.tmp
 
-# 本地敏感配置：含加密后的登录凭证与用户信息，绝不入库
-config.json
-config.json.*
-
 # 原生版发布产物与 FFmpeg 二进制（由 scripts/fetch-ffmpeg.ps1 获取）
 artifacts/
 tools/ffmpeg/**/ffmpeg

@@ -254,6 +254,7 @@ public sealed partial class VideoParsingViewModel : ObservableObject, IDisposabl
             foreach (ParsedVideoViewModel item in e.OldItems)
             {
                 item.PropertyChanged -= OnParsedItemPropertyChanged;
+                item.Dispose();
             }
         }
 
@@ -343,8 +344,15 @@ public sealed partial class VideoParsingViewModel : ObservableObject, IDisposabl
         _disposed = true;
         _lifetime.Cancel();
         ParsedItems.CollectionChanged -= OnParsedItemsChanged;
-        UnsubscribeItems(ParsedItems);
-        ReleaseThumbnails(ParsedItems);
+
+        var items = ParsedItems.ToList();
+        UnsubscribeItems(items);
+        ReleaseThumbnails(items);
+        foreach (var item in items)
+        {
+            item.Dispose();
+        }
+
         _lifetime.Dispose();
     }
 }

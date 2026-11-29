@@ -14,6 +14,12 @@ internal sealed class StubBiliApiClient : IBiliApiClient
 
     public Func<BiliLink, CancellationToken, Task<VideoMetadata>>? ResolveHandler { get; set; }
 
+    public Func<BiliLink, EpisodeItem, CancellationToken, Task<PlaybackInfo>>? ProbeHandler { get; set; }
+
+    private int _probeCount;
+
+    public int ProbeCount => Volatile.Read(ref _probeCount);
+
     public void SetCredential(BiliCredential? credential) => Credential = credential;
 
     public Task<VideoMetadata> ResolveAsync(BiliLink link, CancellationToken cancellationToken = default)
@@ -24,7 +30,11 @@ internal sealed class StubBiliApiClient : IBiliApiClient
         => Task.FromResult(CurrentUser);
 
     public Task<PlaybackInfo> ProbePlaybackAsync(BiliLink link, EpisodeItem episode, CancellationToken cancellationToken = default)
-        => throw new NotSupportedException();
+    {
+        Interlocked.Increment(ref _probeCount);
+        return ProbeHandler?.Invoke(link, episode, cancellationToken)
+            ?? throw new InvalidOperationException("未配置 ProbeHandler。");
+    }
 
     public Task<string> GetMergedVideoUrlAsync(BiliLink link, EpisodeItem episode, int qualityId, CancellationToken cancellationToken = default)
         => throw new NotSupportedException();

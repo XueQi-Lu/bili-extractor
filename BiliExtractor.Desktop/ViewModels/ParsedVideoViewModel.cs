@@ -8,13 +8,19 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace BiliExtractor.Desktop.ViewModels;
 
-public sealed partial class ParsedVideoViewModel : ObservableObject
+public sealed partial class ParsedVideoViewModel : ObservableObject, IDisposable
 {
     private readonly BiliSession _session;
     private readonly IThumbnailService _thumbnailService;
     private readonly Func<ParsedVideoViewModel, Task> _addToQueue;
     private readonly Dictionary<long, PlaybackInfo> _playbackCache = new();
+    private readonly object _probeGate = new();
+    private ProbeOperation? _probeOperation;
+    private TaskCompletionSource? _probeCompletion;
+    private Task? _activeProbe;
+    private int _probeVersion;
     private bool _suppressSelectionNotifications;
+    private bool _disposed;
 
     public ParsedVideoViewModel(
         BiliSession session,
@@ -150,41 +156,139 @@ public sealed partial class ParsedVideoViewModel : ObservableObject
 
     public bool ShowAudioQuality => Mode == ExtractMode.Audio;
 
-    public async Task ProbeQualitiesAsync(CancellationToken cancellationToken = default)
+    public Task ProbeQualitiesAsync(CancellationToken cancellationToken = default)
+        => RequestProbeAsync(forceRefresh: false, cancellationToken);
+
+    public Task RefreshQualitiesAsync(CancellationToken cancellationToken = default)
+        => RequestProbeAsync(forceRefresh: true, cancellationToken);
+
+    private Task RequestProbeAsync(bool forceRefresh, CancellationToken cancellationToken)
     {
-        if (Mode == ExtractMode.Cover || Episodes.Count == 0)
+        TaskCompletionSource completion;
+        ProbeOperation operation;
+        ProbeOperation? previous;
+        int version;
+
+        lock (_probeGate)
         {
-            return;
+            if (_disposed)
+            {
+                return Task.CompletedTask;
+            }
+
+            if (Mode == ExtractMode.Cover || Episodes.Count == 0)
+            {
+                if (forceRefresh)
+                {
+                    _playbackCache.Clear();
+                }
+
+                return Task.CompletedTask;
+            }
+
+            if (!forceRefresh && _activeProbe is { IsCompleted: false })
+            {
+                return _activeProbe;
+            }
+
+            if (forceRefresh)
+            {
+                _playbackCache.Clear();
+            }
+
+            previous = _probeOperation;
+            operation = new ProbeOperation(cancellationToken);
+            version = ++_probeVersion;
+            completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _probeOperation = operation;
+            _probeCompletion = completion;
+            _activeProbe = completion.Task;
+
+            IsProbing = true;
+            ErrorMessage = null;
+            Notice = null;
         }
 
-        IsProbing = true;
-        ErrorMessage = null;
-        Notice = null;
+        previous?.TryCancel();
+        _ = RunProbeAsync(version, operation, completion);
+        return completion.Task;
+    }
 
+    private async Task RunProbeAsync(
+        int version,
+        ProbeOperation operation,
+        TaskCompletionSource completion)
+    {
         try
         {
             var target = Episodes.FirstOrDefault(episode => episode.IsSelected) ?? Episodes[0];
-            var playback = await GetPlaybackAsync(target.Episode, cancellationToken);
+            var playback = await _session.Api.ProbePlaybackAsync(Link, target.Episode, operation.Token);
+
+            if (!IsCurrentProbe(version, operation))
+            {
+                return;
+            }
+
+            _playbackCache[target.Episode.Cid] = playback;
             ApplyPlayback(playback);
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        {
+            // 新探测或释放取代了当前探测
         }
         catch (BiliException ex)
         {
-            ErrorMessage = ex.Message;
+            if (IsCurrentProbe(version, operation))
+            {
+                ErrorMessage = ex.Message;
+            }
         }
         catch (Exception ex)
         {
-            ErrorMessage = $"读取画质失败：{ex.Message}";
+            if (IsCurrentProbe(version, operation))
+            {
+                ErrorMessage = $"读取画质失败：{ex.Message}";
+            }
         }
         finally
         {
-            IsProbing = false;
+            FinishProbe(version, operation, completion);
         }
     }
 
-    public async Task RefreshQualitiesAsync(CancellationToken cancellationToken = default)
+    private bool IsCurrentProbe(int version, ProbeOperation operation)
     {
-        _playbackCache.Clear();
-        await ProbeQualitiesAsync(cancellationToken);
+        lock (_probeGate)
+        {
+            return !_disposed
+                && version == _probeVersion
+                && ReferenceEquals(_probeOperation, operation);
+        }
+    }
+
+    private void FinishProbe(
+        int version,
+        ProbeOperation operation,
+        TaskCompletionSource completion)
+    {
+        bool current;
+        lock (_probeGate)
+        {
+            current = !_disposed
+                && version == _probeVersion
+                && ReferenceEquals(_probeOperation, operation);
+
+            if (current)
+            {
+                _probeOperation = null;
+                _probeCompletion = null;
+                _activeProbe = null;
+                IsProbing = false;
+            }
+        }
+
+        operation.Dispose();
+        completion.TrySetResult();
     }
 
     public async Task<IReadOnlyList<DownloadRequest>> BuildRequestsAsync(
@@ -390,4 +494,102 @@ public sealed partial class ParsedVideoViewModel : ObservableObject
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasError));
 
     partial void OnNoticeChanged(string? value) => OnPropertyChanged(nameof(HasNotice));
+
+    public void Dispose()
+    {
+        TaskCompletionSource? completion;
+        ProbeOperation? operation;
+
+        lock (_probeGate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _probeVersion++;
+            operation = _probeOperation;
+            completion = _probeCompletion;
+            _probeOperation = null;
+            _probeCompletion = null;
+            _activeProbe = null;
+        }
+
+        operation?.TryCancel();
+        IsProbing = false;
+        completion?.TrySetResult();
+    }
+
+    private sealed class ProbeOperation
+    {
+        private readonly object _gate = new();
+        private readonly CancellationTokenSource _cts;
+        private bool _disposed;
+        private bool _canceled;
+        private int _cancelInProgress;
+
+        public ProbeOperation(CancellationToken cancellationToken)
+        {
+            _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        }
+
+        public CancellationToken Token => _cts.Token;
+
+        public bool IsCancellationRequested => _cts.IsCancellationRequested;
+
+        public bool TryCancel()
+        {
+            lock (_gate)
+            {
+                if (_disposed || _canceled)
+                {
+                    return false;
+                }
+
+                _canceled = true;
+                _cancelInProgress++;
+            }
+
+            try
+            {
+                _cts.Cancel();
+                return true;
+            }
+            finally
+            {
+                bool dispose;
+                lock (_gate)
+                {
+                    _cancelInProgress--;
+                    dispose = _disposed && _cancelInProgress == 0;
+                }
+
+                if (dispose)
+                {
+                    _cts.Dispose();
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            bool dispose;
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                dispose = _cancelInProgress == 0;
+            }
+
+            if (dispose)
+            {
+                _cts.Dispose();
+            }
+        }
+    }
 }
