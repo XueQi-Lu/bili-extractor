@@ -25,6 +25,7 @@
                 ClipToBounds="True"
                 BoxShadow="0 5 20 0 #33000000">
             <Grid RowDefinitions="44,*">
+        <!-- 标题栏内普通交互控件必须标记 ElementRole="User"，否则点击会被标题栏命中测试拦截。 -->
         <Border x:Name="AppTitleBar" Classes="titleBar" WindowDecorationProperties.ElementRole="TitleBar">
             <Grid ColumnDefinitions="*,Auto" Margin="16,0,0,0">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">

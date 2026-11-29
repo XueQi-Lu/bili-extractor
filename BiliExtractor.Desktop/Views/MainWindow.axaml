@@ -26,6 +26,7 @@
                 ClipToBounds="True"
                 BoxShadow="0 5 20 0 #33000000">
             <Grid RowDefinitions="44,*">
+        <!-- 标题栏内普通交互控件必须标记 ElementRole="User"，否则点击会被标题栏命中测试拦截。 -->
         <Border x:Name="AppTitleBar" Classes="titleBar" WindowDecorationProperties.ElementRole="TitleBar">
             <Grid ColumnDefinitions="*,Auto,*" Margin="16,0,0,0">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Left">
@@ -42,18 +43,21 @@
                     <StackPanel Orientation="Horizontal" Spacing="2">
                         <RadioButton Classes="segment compact"
                                      GroupName="extract-mode"
+                                     WindowDecorationProperties.ElementRole="User"
                                      Content="视频"
                                      IsChecked="{Binding IsVideoMode}"
                                      AutomationProperties.Name="视频 MP4"
                                      AutomationProperties.AutomationId="ModeVideo" />
                         <RadioButton Classes="segment compact"
                                      GroupName="extract-mode"
+                                     WindowDecorationProperties.ElementRole="User"
                                      Content="音频"
                                      IsChecked="{Binding IsAudioMode}"
                                      AutomationProperties.Name="音频 M4A"
                                      AutomationProperties.AutomationId="ModeAudio" />
                         <RadioButton Classes="segment compact"
                                      GroupName="extract-mode"
+                                     WindowDecorationProperties.ElementRole="User"
                                      Content="封面"
                                      IsChecked="{Binding IsCoverMode}"
                                      AutomationProperties.Name="封面 JPG"
@@ -69,6 +73,7 @@
                     <Button Command="{Binding LoginCommand}"
                             Classes="pill"
                             Classes.loggedIn="{Binding IsLoggedIn}"
+                            WindowDecorationProperties.ElementRole="User"
                             Height="32"
                             MinHeight="32"
                             Padding="9,4"
@@ -91,6 +96,7 @@
                     <Button Classes="icon"
                             Width="32" Height="32"
                             Command="{Binding ToggleThemeCommand}"
+                            WindowDecorationProperties.ElementRole="User"
                             AutomationProperties.Name="切换主题"
                             AutomationProperties.AutomationId="ThemeButton"
                             ToolTip.Tip="切换浅色 / 深色主题">
@@ -107,6 +113,7 @@
                     <Button Classes="icon"
                             Width="32" Height="32"
                             Command="{Binding OpenSettingsCommand}"
+                            WindowDecorationProperties.ElementRole="User"
                             AutomationProperties.Name="设置"
                             AutomationProperties.AutomationId="SettingsButton"
                             ToolTip.Tip="设置">
