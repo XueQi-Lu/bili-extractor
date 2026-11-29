@@ -33,9 +33,19 @@ public static class BiliStreamHostGuard
         "mountaintoys.cn",
     };
 
+    public static bool IsSchemeAndPortAllowed(Uri uri)
+    {
+        return uri.Scheme switch
+        {
+            "https" => uri.Port == 443,
+            "http" => uri.Port == 80,
+            _ => false,
+        };
+    }
+
     public static bool IsAllowed(Uri uri)
     {
-        if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
+        if (!IsSchemeAndPortAllowed(uri))
         {
             return false;
         }
@@ -54,14 +64,27 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(30);
 
     private readonly HttpClient _http;
-    private readonly bool _ownsClient;
     private readonly Func<Uri, bool> _isAllowedHost;
     private readonly TimeSpan _timeout;
 
-    public HttpStreamDownloader(
-        HttpClient? httpClient = null,
+    public HttpStreamDownloader(Func<Uri, bool>? hostValidator = null, TimeSpan? timeout = null)
+        : this(CreateDefaultHandler(), hostValidator, timeout, ownsHandler: true)
+    {
+    }
+
+    internal HttpStreamDownloader(
+        HttpMessageHandler handler,
         Func<Uri, bool>? hostValidator = null,
         TimeSpan? timeout = null)
+        : this(handler, hostValidator, timeout, ownsHandler: false)
+    {
+    }
+
+    private HttpStreamDownloader(
+        HttpMessageHandler handler,
+        Func<Uri, bool>? hostValidator,
+        TimeSpan? timeout,
+        bool ownsHandler)
     {
         _isAllowedHost = hostValidator ?? BiliStreamHostGuard.IsAllowed;
         _timeout = timeout ?? DefaultTimeout;
@@ -71,27 +94,22 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
             throw new ArgumentOutOfRangeException(nameof(timeout), "下载超时必须大于 0。");
         }
 
-        if (httpClient is null)
+        // 生产路径只在这里创建 Handler；外部禁止注入可能自带自动重定向的 HttpClient。
+        _http = new HttpClient(handler, disposeHandler: ownsHandler)
         {
-            var handler = new HttpClientHandler
-            {
-                // 重定向由下载器逐跳校验，避免 HttpClient 自动跳到未授权域名。
-                AllowAutoRedirect = false,
-                AutomaticDecompression = DecompressionMethods.All,
-                UseProxy = BiliConstants.UseSystemProxy,
-            };
+            Timeout = Timeout.InfiniteTimeSpan,
+        };
+    }
 
-            _http = new HttpClient(handler)
-            {
-                // 下载可能很长；总超时由下面的 linked CTS 精确控制。
-                Timeout = Timeout.InfiniteTimeSpan,
-            };
-            _ownsClient = true;
-        }
-        else
+    private static HttpClientHandler CreateDefaultHandler()
+    {
+        return new HttpClientHandler
         {
-            _http = httpClient;
-        }
+            // 重定向由下载器逐跳校验，避免 HttpClient 自动跳到未授权域名。
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.All,
+            UseProxy = BiliConstants.UseSystemProxy,
+        };
     }
 
     public TimeSpan DownloadTimeout => _timeout;
@@ -279,13 +297,7 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
         }
     }
 
-    public void Dispose()
-    {
-        if (_ownsClient)
-        {
-            _http.Dispose();
-        }
-    }
+    public void Dispose() => _http.Dispose();
 
     private async Task<HttpResponseMessage> SendFollowingRedirectsAsync(
         Uri initialUri,
@@ -369,19 +381,14 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
             throw new BiliException(BiliErrorKind.UnsafeRedirect, "下载重定向包含不受信任的用户信息。");
         }
 
-        if (next.Scheme != Uri.UriSchemeHttps && next.Scheme != Uri.UriSchemeHttp)
+        if (!BiliStreamHostGuard.IsSchemeAndPortAllowed(next))
         {
-            throw new BiliException(BiliErrorKind.UnsafeRedirect, "下载重定向到了不支持的协议。");
+            throw new BiliException(BiliErrorKind.UnsafeRedirect, "下载重定向的协议或端口不受支持。");
         }
 
         if (current.Scheme == Uri.UriSchemeHttps && next.Scheme == Uri.UriSchemeHttp)
         {
             throw new BiliException(BiliErrorKind.UnsafeRedirect, "下载重定向不允许从 HTTPS 降级到 HTTP。");
-        }
-
-        if (next.Port is not (80 or 443))
-        {
-            throw new BiliException(BiliErrorKind.UnsafeRedirect, "下载重定向端口不受支持。");
         }
 
         if (!_isAllowedHost(next))
@@ -394,16 +401,11 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
 
     private void ValidateUri(Uri uri, string label)
     {
-        if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
-        {
-            throw new BiliException(BiliErrorKind.UnsafeRedirect, $"{label}协议不受支持。");
-        }
-
         if (!string.IsNullOrEmpty(uri.UserInfo)
-            || uri.Port is not (80 or 443)
+            || !BiliStreamHostGuard.IsSchemeAndPortAllowed(uri)
             || !_isAllowedHost(uri))
         {
-            throw new BiliException(BiliErrorKind.UnsafeRedirect, $"{label}域名或端口未授权：{uri.Host}");
+            throw new BiliException(BiliErrorKind.UnsafeRedirect, $"{label}协议、端口或域名未授权：{uri.Host}");
         }
     }
 

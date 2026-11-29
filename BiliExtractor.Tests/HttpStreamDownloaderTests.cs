@@ -10,8 +10,7 @@ public class HttpStreamDownloaderTests
     public async Task NetworkFailure_ReturnsFriendlyMessage()
     {
         var handler = new StubHandler(_ => throw new HttpRequestException("SSL connection failed"));
-        using var http = new HttpClient(handler);
-        using var downloader = new HttpStreamDownloader(http, _ => true);
+        using var downloader = new HttpStreamDownloader(handler, _ => true);
         var directory = NewTempDirectory();
 
         try
@@ -33,8 +32,7 @@ public class HttpStreamDownloaderTests
     public async Task ReadFailureAfterPartialData_CleansTempAndKeepsExistingTarget()
     {
         var handler = new StubHandler(_ => Ok(new StreamContent(new FaultingStream())));
-        using var http = new HttpClient(handler);
-        using var downloader = new HttpStreamDownloader(http, _ => true);
+        using var downloader = new HttpStreamDownloader(handler, _ => true);
         var directory = NewTempDirectory();
         var target = Path.Combine(directory, "video.mp4");
 
@@ -60,8 +58,7 @@ public class HttpStreamDownloaderTests
     public async Task UserCancellation_StaysCancellationAndCleansTemp()
     {
         var handler = new StubHandler(_ => Ok(new StreamContent(new EndlessStream())));
-        using var http = new HttpClient(handler);
-        using var downloader = new HttpStreamDownloader(http, _ => true);
+        using var downloader = new HttpStreamDownloader(handler, _ => true);
         var directory = NewTempDirectory();
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
 
@@ -88,8 +85,7 @@ public class HttpStreamDownloaderTests
     public async Task Timeout_ReturnsNetworkErrorAndCleansTemp()
     {
         var handler = new StubHandler(_ => Ok(new StreamContent(new EndlessStream())));
-        using var http = new HttpClient(handler);
-        using var downloader = new HttpStreamDownloader(http, _ => true, TimeSpan.FromMilliseconds(100));
+        using var downloader = new HttpStreamDownloader(handler, _ => true, TimeSpan.FromMilliseconds(100));
         var directory = NewTempDirectory();
 
         try
@@ -111,8 +107,7 @@ public class HttpStreamDownloaderTests
     public async Task LocalStorageFailure_IsNotReportedAsNetwork()
     {
         var handler = new StubHandler(_ => Ok(new StringContent("hello")));
-        using var http = new HttpClient(handler);
-        using var downloader = new HttpStreamDownloader(http, _ => true);
+        using var downloader = new HttpStreamDownloader(handler, _ => true);
         var directory = NewTempDirectory();
         var blocker = Path.Combine(directory, "blocker");
 
@@ -137,8 +132,7 @@ public class HttpStreamDownloaderTests
     public async Task Success_WritesTempThenAtomicallyReplacesTarget()
     {
         var handler = new StubHandler(_ => Ok(new StringContent("hello")));
-        using var http = new HttpClient(handler);
-        using var downloader = new HttpStreamDownloader(http, _ => true);
+        using var downloader = new HttpStreamDownloader(handler, _ => true);
         var directory = NewTempDirectory();
         var target = Path.Combine(directory, "video.mp4");
 
@@ -169,8 +163,7 @@ public class HttpStreamDownloaderTests
             content.Headers.ContentLength = 10;
             return Ok(content);
         });
-        using var http = new HttpClient(handler);
-        using var downloader = new HttpStreamDownloader(http, _ => true);
+        using var downloader = new HttpStreamDownloader(handler, _ => true);
         var directory = NewTempDirectory();
 
         try
@@ -204,8 +197,7 @@ public class HttpStreamDownloaderTests
             return Ok(new StringContent("cdn-data"));
         });
 
-        using var http = new HttpClient(handler);
-        using var downloader = new HttpStreamDownloader(http);
+        using var downloader = new HttpStreamDownloader(handler);
         var directory = NewTempDirectory();
 
         try
@@ -226,8 +218,7 @@ public class HttpStreamDownloaderTests
     public async Task Redirect_ToForbiddenHost_IsRejected()
     {
         var handler = new StubHandler(_ => Redirect("https://evil.example/file.mp4"));
-        using var http = new HttpClient(handler);
-        using var downloader = new HttpStreamDownloader(http);
+        using var downloader = new HttpStreamDownloader(handler);
         var directory = NewTempDirectory();
 
         try
@@ -249,8 +240,7 @@ public class HttpStreamDownloaderTests
     public async Task Redirect_HttpsToHttpDowngrade_IsRejected()
     {
         var handler = new StubHandler(_ => Redirect("http://upos-sz-estgoss.bilivideo.com/file.mp4"));
-        using var http = new HttpClient(handler);
-        using var downloader = new HttpStreamDownloader(http);
+        using var downloader = new HttpStreamDownloader(handler);
         var directory = NewTempDirectory();
 
         try
@@ -271,8 +261,7 @@ public class HttpStreamDownloaderTests
     public async Task Redirect_Loop_IsRejectedAfterLimit()
     {
         var handler = new StubHandler(_ => Redirect("https://www.bilibili.com/loop"));
-        using var http = new HttpClient(handler);
-        using var downloader = new HttpStreamDownloader(http);
+        using var downloader = new HttpStreamDownloader(handler);
         var directory = NewTempDirectory();
 
         try
@@ -283,6 +272,54 @@ public class HttpStreamDownloaderTests
             Assert.Equal(BiliErrorKind.UnsafeRedirect, exception.Kind);
             Assert.Contains("重定向次数过多", exception.Message);
             Assert.Empty(Directory.GetFileSystemEntries(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("https://www.bilibili.com:80/file.mp4")]
+    [InlineData("http://www.bilibili.com:443/file.mp4")]
+    public async Task Initial_UnsupportedSchemePort_IsRejectedWithoutRequest(string url)
+    {
+        var handler = new StubHandler(_ => Ok(new StringContent("unexpected")));
+        using var downloader = new HttpStreamDownloader(handler);
+        var directory = NewTempDirectory();
+
+        try
+        {
+            var exception = await Assert.ThrowsAsync<BiliException>(
+                () => Download(downloader, url, directory));
+
+            Assert.Equal(BiliErrorKind.UnsafeRedirect, exception.Kind);
+            Assert.Empty(handler.Requests);
+            AssertNoFiles(directory);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("https://upos-sz-estgoss.bilivideo.com:80/file.mp4")]
+    [InlineData("http://upos-sz-estgoss.bilivideo.com:443/file.mp4")]
+    public async Task Redirect_UnsupportedSchemePort_IsRejectedBeforeNextRequest(string location)
+    {
+        var handler = new StubHandler(_ => Redirect(location));
+        using var downloader = new HttpStreamDownloader(handler);
+        var directory = NewTempDirectory();
+
+        try
+        {
+            var exception = await Assert.ThrowsAsync<BiliException>(
+                () => Download(downloader, "https://www.bilibili.com/file.mp4", directory));
+
+            Assert.Equal(BiliErrorKind.UnsafeRedirect, exception.Kind);
+            Assert.Single(handler.Requests);
+            AssertNoFiles(directory);
         }
         finally
         {
