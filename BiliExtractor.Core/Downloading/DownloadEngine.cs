@@ -165,7 +165,9 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             _items.Remove(taskId);
         }
 
-        item.Cts.Dispose();
+        // 任务结束不等于 Worker 已停止访问 WorkItem：排队中的已取消项仍可能被 Worker 取出，
+        // 处理中的项仍在使用 CTS。由 WorkItem 根据生命周期决定立即释放或交给 Worker 收尾。
+        item.MarkRemoved();
         return true;
     }
 
@@ -180,7 +182,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             }
         }
 
-        return Enqueue(item.Request);
+        return item.TryGetRequest(out var request) ? Enqueue(request) : null;
     }
 
     public bool Cancel(string taskId)
@@ -194,11 +196,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             }
         }
 
-        try
-        {
-            item.Cts.Cancel();
-        }
-        catch (ObjectDisposedException)
+        if (!item.TryCancel())
         {
             return false;
         }
@@ -225,14 +223,9 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         var canceled = 0;
         foreach (var item in items)
         {
-            try
+            if (item.TryCancel())
             {
-                item.Cts.Cancel();
                 canceled++;
-            }
-            catch (ObjectDisposedException)
-            {
-                // 已结束
             }
         }
 
@@ -249,7 +242,20 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
                 await _slots.WaitAsync().ConfigureAwait(false);
                 try
                 {
-                    await ProcessAsync(item).ConfigureAwait(false);
+                    // 已取消并在排队阶段被清理的任务不再进入下载流程。
+                    if (!item.TryBeginProcessing())
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        await ProcessAsync(item).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        item.CompleteProcessing();
+                    }
                 }
                 finally
                 {
@@ -262,13 +268,13 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
     private async Task ProcessAsync(WorkItem item)
     {
         var task = item.TaskItem;
-        var token = item.Cts.Token;
+        var token = item.GetToken();
 
         try
         {
             token.ThrowIfCancellationRequested();
 
-            item.ReservedPath = ReservePath(item.Request);
+            item.ReservedPath = ReservePath(item.GetRequest());
             var finalPath = item.ReservedPath;
             var directory = Path.GetDirectoryName(finalPath);
             if (!string.IsNullOrEmpty(directory))
@@ -362,7 +368,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
 
     private async Task DownloadCoreAsync(WorkItem item, CancellationToken token)
     {
-        var request = item.Request;
+        var request = item.GetRequest();
         var finalPath = item.ReservedPath!;
 
         switch (request.Mode)
@@ -421,7 +427,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
 
     private async Task DownloadDashAsync(WorkItem item, string finalPath, CancellationToken token)
     {
-        var request = item.Request;
+        var request = item.GetRequest();
         var videoPart = finalPath + ".video.part";
         var audioPart = finalPath + ".audio.part";
         var videoBytes = 0L;
@@ -722,14 +728,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
 
         foreach (var item in pending)
         {
-            try
-            {
-                item.Cts.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-                // 已结束
-            }
+            item.TryCancel();
         }
 
         try
@@ -745,7 +744,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         {
             foreach (var item in _items.Values)
             {
-                item.Cts.Dispose();
+                item.Release();
             }
 
             _items.Clear();
@@ -764,18 +763,22 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
 
     private sealed class WorkItem
     {
+        private readonly object _gate = new();
+        private DownloadRequest? _request;
+        private CancellationTokenSource? _cts;
+        private WorkItemState _state = WorkItemState.Queued;
+        private int _cancelsInProgress;
+        private bool _released;
+        private bool _releaseDeferred;
+
         public WorkItem(DownloadTaskItem taskItem, DownloadRequest request, CancellationTokenSource cts)
         {
             TaskItem = taskItem;
-            Request = request;
-            Cts = cts;
+            _request = request;
+            _cts = cts;
         }
 
         public DownloadTaskItem TaskItem { get; }
-
-        public DownloadRequest Request { get; }
-
-        public CancellationTokenSource Cts { get; }
 
         public TaskCompletionSource<DownloadTaskItem> Completion { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -785,5 +788,161 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         public long LastSampleTimestamp { get; set; }
 
         public long LastSampleBytes { get; set; }
+
+        public bool TryBeginProcessing()
+        {
+            lock (_gate)
+            {
+                if (_state != WorkItemState.Queued)
+                {
+                    return false;
+                }
+
+                _state = WorkItemState.Processing;
+                return true;
+            }
+        }
+
+        public void CompleteProcessing()
+        {
+            bool release;
+            lock (_gate)
+            {
+                if (_state == WorkItemState.Processing)
+                {
+                    _state = WorkItemState.WorkerDone;
+                    release = false;
+                }
+                else
+                {
+                    release = _state == WorkItemState.Removed;
+                }
+            }
+
+            if (release)
+            {
+                Release();
+            }
+        }
+
+        public void MarkRemoved()
+        {
+            bool processing;
+            lock (_gate)
+            {
+                processing = _state == WorkItemState.Processing;
+                _state = WorkItemState.Removed;
+            }
+
+            if (!processing)
+            {
+                Release();
+            }
+        }
+
+        public CancellationToken GetToken()
+        {
+            lock (_gate)
+            {
+                return _cts is null
+                    ? throw new InvalidOperationException("下载任务资源已释放。")
+                    : _cts.Token;
+            }
+        }
+
+        public DownloadRequest GetRequest()
+        {
+            lock (_gate)
+            {
+                return _request ?? throw new InvalidOperationException("下载任务资源已释放。");
+            }
+        }
+
+        public bool TryGetRequest(out DownloadRequest request)
+        {
+            lock (_gate)
+            {
+                if (_request is null)
+                {
+                    request = null!;
+                    return false;
+                }
+
+                request = _request;
+                return true;
+            }
+        }
+
+        public bool TryCancel()
+        {
+            CancellationTokenSource cts;
+            lock (_gate)
+            {
+                if (_cts is null)
+                {
+                    return false;
+                }
+
+                cts = _cts;
+                _cancelsInProgress++;
+            }
+
+            try
+            {
+                cts.Cancel();
+                return true;
+            }
+            finally
+            {
+                CancellationTokenSource? dispose = null;
+                lock (_gate)
+                {
+                    _cancelsInProgress--;
+                    if (_cancelsInProgress == 0 && _releaseDeferred)
+                    {
+                        _releaseDeferred = false;
+                        dispose = _cts;
+                        _cts = null;
+                        _request = null;
+                    }
+                }
+
+                dispose?.Dispose();
+            }
+        }
+
+        public void Release()
+        {
+            CancellationTokenSource? cts;
+            lock (_gate)
+            {
+                if (_released)
+                {
+                    return;
+                }
+
+                _released = true;
+                _request = null;
+
+                if (_cancelsInProgress > 0)
+                {
+                    _releaseDeferred = true;
+                    return;
+                }
+
+                cts = _cts;
+                _cts = null;
+            }
+
+            cts?.Dispose();
+        }
+
+        private enum WorkItemState
+        {
+            Queued,
+            Processing,
+            WorkerDone,
+            Removed,
+        }
     }
 }

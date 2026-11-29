@@ -60,7 +60,7 @@ Snap 证据见 [12-snap-hover.png](screenshots/native-phase5/12-snap-hover.png)�
 - 队列筛选新增 **已取消**；统计增加取消数；空态区分“没有已取消任务”。
 - 新增 **清理已取消**（与清理已完成/失败并列）：
   - 仅移除已结束任务记录，不触碰进行中/等待中的任务。
-  - 移除记录时调用 `DownloadEngine.RemoveFinished(taskId)`，删除终态 `WorkItem` 并 `Dispose` 其 `CancellationTokenSource`，释放引擎侧引用。
+  - 移除记录时调用 `DownloadEngine.RemoveFinished(taskId)`。任务状态结束与 Worker 停止访问 `WorkItem` 是两件事：排队中的已取消项由清理立即释放 `DownloadRequest`/CTS，Worker 之后取到会直接跳过；仍在处理的项延迟到 Worker 收尾后再释放，避免竞态。
   - 已取消/失败任务在清理前始终保留重试入口。
   - 清理只删队列记录，**不删除任何已下载文件**；提示文案明确“下载文件未删除”。
 - 取消状态来自真实下载取消，不再把取消显示为失败。

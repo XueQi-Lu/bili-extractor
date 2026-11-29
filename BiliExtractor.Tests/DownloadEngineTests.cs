@@ -436,6 +436,62 @@ public class DownloadEngineTests
     }
 
     [Fact]
+    public async Task RemoveCanceledQueuedTask_WhileWorkersBusy_SkipsTaskSafely()
+    {
+        var directory = NewTempDirectory();
+        var downloader = new GatedDownloader();
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = downloader,
+                Muxer = new FakeMuxer(),
+                MaxConcurrency = 3,
+                MaxRetries = 0,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            var active = Enumerable.Range(0, 3)
+                .Select(index => engine.Enqueue(DownloadRequest.Video(
+                    $"占用 {index}",
+                    "720P",
+                    $"https://cdn.example/active-{index}.mp4")))
+                .ToArray();
+
+            await downloader.WhenThreeStarted.WaitAsync(TimeSpan.FromSeconds(10));
+
+            var queued = engine.Enqueue(DownloadRequest.Video(
+                "排队后清理",
+                "720P",
+                "https://cdn.example/remove-canceled-queued.mp4"));
+
+            Assert.Equal(DownloadStatus.Queued, queued.Status);
+            Assert.True(engine.Cancel(queued.Id));
+            Assert.Equal(DownloadStatus.Canceled, queued.Status);
+
+            // 前三个任务仍被 GatedDownloader 阻塞，第四个 WorkItem 仍在队列中。
+            Assert.True(engine.RemoveFinished(queued.Id));
+            Assert.Null(engine.GetTask(queued.Id));
+            Assert.DoesNotContain(engine.Tasks, task => task.Id == queued.Id);
+
+            downloader.Release();
+
+            var completed = await Task.WhenAll(active.Select(task => WaitAsync(engine, task)));
+
+            Assert.All(completed, task => Assert.Equal(DownloadStatus.Completed, task.Status));
+            Assert.Equal(DownloadStatus.Canceled, queued.Status);
+            Assert.Equal(3, downloader.StartCount);
+            Assert.False(engine.RemoveFinished(queued.Id));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
     public async Task RetryFailedTask_CreatesNewTaskAndCompletes()
     {
         var directory = NewTempDirectory();

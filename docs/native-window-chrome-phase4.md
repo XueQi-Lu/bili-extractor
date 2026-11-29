@@ -1,5 +1,7 @@
 # 原生 Avalonia 第四阶段：产品布局与无边框窗口
 
+> 历史记录：第五阶段已升级到 Avalonia 12.2，并改用 `WindowDecorations="None"` + `WindowDecorationProperties.ElementRole`；本文的 11.3 `BorderOnly` 方案仅代表第四阶段，现状见 [native-window-chrome-phase5.md](native-window-chrome-phase5.md)。
+
 ## 一、版本与实现方式
 
 项目保持 Avalonia **11.3.23**。本版本尚未提供新版文档中的 `WindowDecorations`、`WindowDecorationProperties.ElementRole`，因此使用 11.3 官方等价机制：
