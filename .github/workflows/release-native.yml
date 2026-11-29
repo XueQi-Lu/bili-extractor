@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: native-release-${{ github.ref }}
@@ -20,6 +21,19 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: 确认提交已通过 Native .NET CI
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $sha = $env:GITHUB_SHA
+          $runs = gh run list --workflow "dotnet-ci.yml" --commit $sha --limit 10 --json conclusion,headSha,status | ConvertFrom-Json
+          $passed = $runs | Where-Object { $_.headSha -eq $sha -and $_.conclusion -eq 'success' }
+          if (-not $passed) {
+            throw "提交 $sha 尚无成功的 Native .NET CI 运行，拒绝发布。请先等待 CI 通过。"
+          }
+          Write-Host "Native .NET CI 已通过：$sha"
 
       - uses: actions/setup-dotnet@v4
         with:

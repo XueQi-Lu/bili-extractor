@@ -104,7 +104,10 @@ public sealed class BiliHttpTransport : IBiliHttpTransport, IDisposable
         }
         catch (HttpRequestException ex)
         {
-            throw new BiliException(BiliErrorKind.Network, $"网络请求失败：{ex.Message}", null, ex);
+            throw new BiliException(
+                BiliErrorKind.Network,
+                "网络请求失败，请检查网络或系统代理设置后重试。",
+                innerException: ex);
         }
     }
 

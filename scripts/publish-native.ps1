@@ -69,6 +69,11 @@ if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish 失败。"
 }
 
+$debugFiles = Get-ChildItem -LiteralPath $publishDir -Recurse -File -Filter "*.pdb"
+if ($debugFiles.Count -gt 0) {
+    $debugFiles | Remove-Item -Force
+}
+
 $exePath = Join-Path $publishDir "BiliExtractor.Desktop.exe"
 $bundledFfmpeg = Join-Path $publishDir "tools\ffmpeg\win-x64\ffmpeg.exe"
 

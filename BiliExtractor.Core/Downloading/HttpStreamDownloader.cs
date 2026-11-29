@@ -93,9 +93,7 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
         request.Headers.TryAddWithoutValidation("Referer", "https://www.bilibili.com/");
         request.Headers.TryAddWithoutValidation("Accept", "*/*");
 
-        using var response = await _http
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
+        using var response = await SendWithFriendlyErrorsAsync(request, cancellationToken).ConfigureAwait(false);
 
         if (!response.IsSuccessStatusCode)
         {
@@ -138,6 +136,29 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
         if (_ownsClient)
         {
             _http.Dispose();
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendWithFriendlyErrorsAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _http
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new BiliException(BiliErrorKind.Network, "下载超时，请检查网络后重试。");
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new BiliException(
+                BiliErrorKind.Network,
+                "下载连接失败，请检查网络或系统代理设置后重试。",
+                innerException: ex);
         }
     }
 }
