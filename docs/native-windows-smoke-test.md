@@ -7,7 +7,7 @@
 - 包路径：`artifacts/bili-extractor-native-1.0.0-win-x64.zip`
 - ZIP SHA256：`88a1ca9f8fd1996b8c9449d8f79265759128faea6332bbe037e8b98b3fcc4191`
 - FFmpeg：`N-129398-gbfce5ca571-20261129`，SHA256 `2b2e9be5267f086cbf3922d2aba9e53c116515d915b4f9f0af395feadedf67de`
-- 公开 Release / 下载链接：**暂无**。未创建 Tag，未上传 Release。
+- 公开 Release / 下载链接：**暂无**。正式 `native-v1.0.0` 未创建；计划使用 RC Draft Tag 验证流程（见 `docs/native-release.md`），尚未创建 Tag/Release。
 
 ## 测试环境
 
@@ -113,5 +113,6 @@ Artifact 元数据：ID `15319731206`，名称 `bili-extractor-native-ci-win-x64
 ## 发布策略
 
 - 保持旧 Electron `v*` Tag 与 Release 不变，未替换正式发行流程。
-- 未创建 `native-v1.0.0` Tag，未发布正式 Release。
-- 只有 P2/P3 等阻塞项真正通过后，才使用 `native-v*` Tag 发布原生版。
+- 独立原生工作流为 `.github/workflows/native-release.yml`，只响应 `native-v*`，只创建 Draft Release；详见 `docs/native-release.md`。
+- 未创建正式 `native-v1.0.0` Tag/Release。计划使用 `native-v1.0.0-rc.1` Draft 候选验证流程；尚未创建 Tag/Release，不构成正式发布。
+- Draft 自动构建、校验、上传成功不等于 P2/P3 通过；只有 P2/P3 等阻塞项真正通过并人工审核后，才可公开 Release。

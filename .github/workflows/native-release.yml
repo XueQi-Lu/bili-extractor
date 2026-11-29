@@ -1,0 +1,222 @@
+name: Native Release (Draft)
+
+on:
+  push:
+    tags:
+      - 'native-v*'
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: native-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native-release:
+    name: 构建并创建 Draft Release
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: 检出 Tag 对应源码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 确认 Tag 指向检出提交
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $head = (git rev-parse HEAD).Trim()
+          $tagSha = (git rev-parse "$tag^{commit}").Trim()
+          $tagsAtHead = @(git tag --points-at HEAD)
+
+          if ($head -ne $tagSha) {
+            throw "检出提交 $head 与 Tag $tag 指向的提交 $tagSha 不一致。"
+          }
+          if ($tagsAtHead -notcontains $tag) {
+            throw "Tag $tag 不在当前检出提交上。"
+          }
+
+          "SOURCE_SHA=$head" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Tag：$tag"
+          Write-Host "源码 SHA：$head"
+
+      - name: 确认提交已通过 Native .NET CI
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $sha = $env:SOURCE_SHA
+          $runs = gh run list --workflow "dotnet-ci.yml" --commit $sha --limit 10 --json conclusion,headSha,status | ConvertFrom-Json
+          $passed = $runs | Where-Object { $_.headSha -eq $sha -and $_.conclusion -eq 'success' }
+          if (-not $passed) {
+            throw "提交 $sha 尚无成功的 Native .NET CI 运行，拒绝发布。请先等待 CI 通过。"
+          }
+          Write-Host "Native .NET CI 已通过：$sha"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 校验 Tag 与项目版本
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^native-v(?<base>\d+\.\d+\.\d+)(?<suffix>[-+][0-9A-Za-z.-]+)?$') {
+            throw "原生版 Tag 必须形如 native-v1.0.0 或 native-v1.0.0-rc.1，当前：$tag"
+          }
+          $baseVersion = $Matches['base']
+          $releaseVersion = $tag.Substring('native-v'.Length)
+
+          $project = [xml](Get-Content -LiteralPath 'BiliExtractor.Desktop/BiliExtractor.Desktop.csproj' -Raw)
+          $projectVersion = [string]($project.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
+          if ($projectVersion -ne $baseVersion) {
+            throw "Tag 版本基线 ($baseVersion) 与 BiliExtractor.Desktop.csproj 版本 ($projectVersion) 不一致"
+          }
+
+          "NATIVE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "NATIVE_BASE_VERSION=$baseVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "NATIVE_VERSION=$releaseVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Draft 版本：v$releaseVersion（基线 $baseVersion）"
+
+      - name: 确认同名 Release 尚不存在
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $existing = gh release view $tag --json isDraft,url 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            throw "Release $tag 已存在，拒绝覆盖或自动删除；请人工处理后再运行。"
+          }
+          Write-Host "未发现同名 Release，可创建 Draft。"
+
+      - name: 还原与测试
+        run: |
+          dotnet restore BiliExtractor.sln
+          dotnet test BiliExtractor.sln -c Release
+
+      - name: 获取独立 FFmpeg
+        shell: pwsh
+        run: ./scripts/fetch-ffmpeg.ps1
+
+      - name: 构建便携包
+        shell: pwsh
+        run: ./scripts/publish-native.ps1 -Version $env:NATIVE_VERSION -SkipFfmpegFetch
+
+      - name: 校验发布包
+        shell: pwsh
+        run: |
+          ./scripts/verify-native-package.ps1 `
+            -Version $env:NATIVE_VERSION `
+            -ZipPath "artifacts/bili-extractor-native-$env:NATIVE_VERSION-win-x64.zip" `
+            -ShaFile "artifacts/SHA256SUMS-native.txt"
+
+      - name: 生成发布说明
+        shell: pwsh
+        run: |
+          $tag = $env:NATIVE_TAG
+          $version = $env:NATIVE_VERSION
+          $zip = "artifacts/bili-extractor-native-$version-win-x64.zip"
+          $sumFile = 'artifacts/SHA256SUMS-native.txt'
+          $templatePath = 'docs/release-notes-native-template.md'
+
+          if (!(Test-Path -LiteralPath $zip)) { throw "缺少 ZIP：$zip" }
+          if (!(Test-Path -LiteralPath $sumFile)) { throw '缺少 SHA256SUMS-native.txt' }
+          if (!(Test-Path -LiteralPath $templatePath)) { throw "缺少发布说明模板：$templatePath" }
+
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $ffmpeg = 'tools/ffmpeg/win-x64/ffmpeg.exe'
+          $ffmpegLine = (& $ffmpeg -version 2>&1 | Select-Object -First 1)
+          if ($LASTEXITCODE -ne 0 -or $ffmpegLine -notmatch '^ffmpeg version ') {
+            throw '无法读取内置 FFmpeg 版本'
+          }
+
+          $tags = @(git tag --list 'native-v*' --sort=-version:refname)
+          $previousTags = @($tags | Where-Object { $_ -ne $tag } | Select-Object -First 1)
+          if ($previousTags.Count -gt 0) {
+            $changes = @(git log --no-merges --pretty=format:"- %s" "$($previousTags[0])..$tag")
+          }
+          else {
+            $lastSubject = (git log -1 --pretty=format:"%s").Trim()
+            $changes = @(
+              '- 首个原生版 Draft 候选，用于验证独立 Release 构建、校验与上传流程。',
+              "- 当前提交：$lastSubject"
+            )
+          }
+          if ($changes.Count -eq 0) {
+            $changes = @('- 无新增提交记录。')
+          }
+
+          $notes = Get-Content -LiteralPath $templatePath -Raw
+          $notes = $notes.Replace('{{VERSION}}', $version)
+          $notes = $notes.Replace('{{SOURCE_SHA}}', $env:SOURCE_SHA)
+          $notes = $notes.Replace('{{ZIP_NAME}}', (Split-Path -Leaf $zip))
+          $notes = $notes.Replace('{{ZIP_SHA256}}', $hash)
+          $notes = $notes.Replace('{{FFMPEG_VERSION}}', $ffmpegLine)
+          $notes = $notes.Replace('{{DRAFT_STATE}}', 'Draft（未公开，等待人工审核）')
+          $notes = $notes.Replace('{{CHANGES}}', ($changes -join "`n"))
+          Set-Content -LiteralPath 'artifacts/RELEASE_NATIVE.md' -Value $notes -Encoding utf8
+
+          "NATIVE_ZIP_SHA256=$hash" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "发布说明已生成；ZIP SHA256：$hash"
+
+      - name: 创建 Draft Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:NATIVE_TAG
+          $version = $env:NATIVE_VERSION
+          $zip = "artifacts/bili-extractor-native-$version-win-x64.zip"
+          $sumFile = 'artifacts/SHA256SUMS-native.txt'
+
+          if (!(Test-Path -LiteralPath $zip)) { throw "缺少 ZIP：$zip" }
+          if (!(Test-Path -LiteralPath $sumFile)) { throw '缺少 SHA256SUMS-native.txt' }
+          if (!(Select-String -LiteralPath $sumFile -SimpleMatch $env:NATIVE_ZIP_SHA256)) {
+            throw 'SHA256 校验文件与 ZIP 不一致'
+          }
+
+          $existing = gh release view $tag --json isDraft,url 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            throw "Release $tag 已存在，拒绝覆盖。"
+          }
+
+          gh release create $tag `
+            $zip `
+            $sumFile `
+            --draft `
+            --prerelease `
+            --verify-tag `
+            --title "哔哩提取器 原生版 v$version（Draft）" `
+            --notes-file "artifacts/RELEASE_NATIVE.md"
+          if ($LASTEXITCODE -ne 0) {
+            throw '创建 Draft Release 失败；未发布任何正式 Release。'
+          }
+
+          $release = gh release view $tag --json isDraft,url,assets,tagName | ConvertFrom-Json
+          if (-not $release.isDraft) {
+            throw "Release $tag 不是 Draft，停止并人工检查。"
+          }
+
+          $assetNames = @($release.assets | ForEach-Object { $_.name })
+          foreach ($required in @((Split-Path -Leaf $zip), 'SHA256SUMS-native.txt')) {
+            if ($assetNames -notcontains $required) {
+              throw "Draft Release 缺少资产：$required"
+            }
+          }
+
+          Write-Host "Draft Release：$($release.url)"
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value @(
+            '## Native Draft Release',
+            '',
+            "- Tag: ``$tag``",
+            "- Version: ``$version``",
+            "- Source SHA: ``$env:SOURCE_SHA``",
+            "- ZIP SHA256: ``$env:NATIVE_ZIP_SHA256``",
+            "- Draft URL: $($release.url)",
+            "- Assets: $($assetNames -join ', ')"
+          )
