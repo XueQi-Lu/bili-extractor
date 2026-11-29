@@ -9,58 +9,60 @@
         Title="登录哔哩哔哩"
         Width="780" Height="560"
         CanResize="False"
+        SystemDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="44"
         WindowStartupLocation="CenterOwner"
         AutomationProperties.AutomationId="LoginWindow">
 
-    <Grid Margin="24" RowDefinitions="Auto,*">
-        <Grid ColumnDefinitions="Auto,*,Auto">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <Border Classes="logo" Width="36" Height="36" CornerRadius="10">
-                    <PathIcon Data="{StaticResource IconAccount}" Classes="icon onPrimary" Width="20" Height="20" />
-                </Border>
-                <StackPanel Spacing="2" VerticalAlignment="Center">
-                    <TextBlock Text="登录哔哩哔哩" Classes="title" />
-                    <TextBlock Text="扫码或填写 Cookie，登录后解锁 1080P 及以上画质" Classes="caption" />
+    <Grid RowDefinitions="44,*">
+        <Border x:Name="AppTitleBar" Classes="titleBar">
+            <Grid ColumnDefinitions="*,Auto" Margin="16,0,0,0">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Border Classes="logo" Width="28" Height="28" CornerRadius="8">
+                        <PathIcon Data="{StaticResource IconLink}" Classes="icon onPrimary" Width="16" Height="16" />
+                    </Border>
+                    <TextBlock Text="登录哔哩哔哩" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
-            </StackPanel>
-            <Button Grid.Column="2"
-                    Classes="icon"
-                    Command="{Binding CloseCommand}"
-                    AutomationProperties.Name="关闭"
-                    ToolTip.Tip="关闭">
-                <PathIcon Data="{StaticResource IconClose}" Classes="icon" />
-            </Button>
-        </Grid>
+                <Button Grid.Column="1"
+                        x:Name="CloseButton"
+                        Classes="caption close"
+                        AutomationProperties.Name="关闭">
+                    <PathIcon Data="{StaticResource IconClose}" Classes="captionClose" />
+                </Button>
+            </Grid>
+        </Border>
 
-        <Grid Grid.Row="1" Margin="0,18,0,0" ColumnDefinitions="320,*">
+        <Grid Grid.Row="1" Margin="20,14,20,20" ColumnDefinitions="320,*">
             <Border Grid.Column="0" Classes="card" Margin="0,0,8,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="14">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <PathIcon Data="{StaticResource IconQr}" Classes="icon primary" />
-                        <TextBlock Text="扫码登录" Classes="section" VerticalAlignment="Center" />
-                    </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource IconQr}" Classes="icon primary" />
+                            <TextBlock Text="扫码登录" Classes="section" VerticalAlignment="Center" />
+                        </StackPanel>
 
-                    <Border Classes="qrSurface" HorizontalAlignment="Center">
-                        <Image Source="{Binding QrImage}" Width="204" Height="204" />
-                    </Border>
+                        <Border Classes="qrSurface" HorizontalAlignment="Center">
+                            <Image Source="{Binding QrImage}" Width="204" Height="204" />
+                        </Border>
 
-                    <TextBlock Text="{Binding StatusText}"
-                               HorizontalAlignment="Center"
-                               FontWeight="SemiBold"
-                               TextWrapping="Wrap"
-                               TextAlignment="Center" />
+                        <TextBlock Text="{Binding StatusText}"
+                                   HorizontalAlignment="Center"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center" />
 
-                    <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
-                        <Button Content="刷新二维码"
-                                Command="{Binding RefreshQrCommand}"
-                                Classes="tonal compact"
-                                AutomationProperties.Name="刷新二维码" />
-                        <Button Content="打开登录页"
-                                Command="{Binding OpenLoginPageCommand}"
-                                Classes="text compact"
-                                AutomationProperties.Name="打开登录页" />
-                    </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
+                            <Button Content="刷新二维码"
+                                    Command="{Binding RefreshQrCommand}"
+                                    Classes="tonal compact"
+                                    AutomationProperties.Name="刷新二维码" />
+                            <Button Content="打开登录页"
+                                    Command="{Binding OpenLoginPageCommand}"
+                                    Classes="text compact"
+                                    AutomationProperties.Name="打开登录页" />
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Border>
@@ -68,39 +70,39 @@
             <Border Grid.Column="1" Classes="card" Margin="8,0,0,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="12">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <PathIcon Data="{StaticResource IconLink}" Classes="icon primary" />
-                        <TextBlock Text="手动登录" Classes="section" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <TextBlock Text="粘贴 SESSDATA，或整段 Cookie / 登录跳转链接。"
-                               Classes="caption"
-                               TextWrapping="Wrap" />
-                    <TextBox Text="{Binding SessDataInput, Mode=TwoWay}"
-                             Watermark="SESSDATA=..."
-                             AcceptsReturn="True"
-                             TextWrapping="Wrap"
-                             Height="128"
-                             AutomationProperties.AutomationId="SessDataInput" />
-                    <Button Content="使用 SESSDATA 登录"
-                            Command="{Binding ManualLoginCommand}"
-                            Classes="primary"
-                            HorizontalAlignment="Left"
-                            AutomationProperties.Name="使用 SESSDATA 登录" />
-                    <Border Classes="errorNotice" IsVisible="{Binding HasError}">
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                            <PathIcon Data="{StaticResource IconError}" Classes="icon small error" />
-                            <TextBlock Text="{Binding ErrorMessage}" Classes="errorText" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Border>
-                    <Border Classes="panel" Padding="12">
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <PathIcon Data="{StaticResource IconWarning}" Classes="icon small warning" />
-                            <TextBlock Text="优先推荐扫码登录；手动填写时请确认 Cookie 尚未过期。"
-                                       Classes="caption"
-                                       TextWrapping="Wrap"
-                                       VerticalAlignment="Center" />
+                            <PathIcon Data="{StaticResource IconLink}" Classes="icon primary" />
+                            <TextBlock Text="手动登录" Classes="section" VerticalAlignment="Center" />
                         </StackPanel>
-                    </Border>
+                        <TextBlock Text="粘贴 SESSDATA，或整段 Cookie / 登录跳转链接。"
+                                   Classes="caption"
+                                   TextWrapping="Wrap" />
+                        <TextBox Text="{Binding SessDataInput, Mode=TwoWay}"
+                                 Watermark="SESSDATA=..."
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 Height="128"
+                                 AutomationProperties.AutomationId="SessDataInput" />
+                        <Button Content="使用 SESSDATA 登录"
+                                Command="{Binding ManualLoginCommand}"
+                                Classes="primary"
+                                HorizontalAlignment="Left"
+                                AutomationProperties.Name="使用 SESSDATA 登录" />
+                        <Border Classes="errorNotice" IsVisible="{Binding HasError}">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <PathIcon Data="{StaticResource IconError}" Classes="icon small error" />
+                                <TextBlock Text="{Binding ErrorMessage}" Classes="errorText" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="panel" Padding="12">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <PathIcon Data="{StaticResource IconWarning}" Classes="icon small warning" />
+                                <TextBlock Text="优先推荐扫码登录；手动填写时请确认 Cookie 尚未过期。"
+                                           Classes="caption"
+                                           TextWrapping="Wrap"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </Border>

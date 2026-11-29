@@ -149,6 +149,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool HasMultipleParsedItems => ParsedItems.Count > 1;
 
+    public bool HasParsedBatchActions => ParsedTotalEpisodeCount > 1;
+
     public int ParsedSelectedEpisodeCount => ParsedItems.Sum(item => item.SelectedCount);
 
     public int ParsedTotalEpisodeCount => ParsedItems.Sum(item => item.Episodes.Count);
@@ -771,6 +773,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ParsedItemCount));
         OnPropertyChanged(nameof(HasParsedItems));
         OnPropertyChanged(nameof(HasMultipleParsedItems));
+        OnPropertyChanged(nameof(HasParsedBatchActions));
         OnPropertyChanged(nameof(ParsedHeader));
         OnPropertyChanged(nameof(HasNoParsedItems));
         NotifyParsedSelectionChanged();

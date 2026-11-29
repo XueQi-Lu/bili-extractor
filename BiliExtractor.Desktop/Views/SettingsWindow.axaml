@@ -8,105 +8,113 @@
         x:DataType="vm:MainWindowViewModel"
         Title="设置"
         Width="520" Height="640"
-        MinWidth="480" MinHeight="560"
         CanResize="False"
+        SystemDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="44"
         WindowStartupLocation="CenterOwner"
         AutomationProperties.AutomationId="SettingsWindow">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,Auto">
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="3">
-                    <TextBlock Text="设置" Classes="headline" />
-                    <TextBlock Text="外观、下载位置与账户" Classes="caption" />
+    <Grid RowDefinitions="44,*">
+        <Border x:Name="AppTitleBar" Classes="titleBar">
+            <Grid ColumnDefinitions="*,Auto" Margin="16,0,0,0">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Border Classes="logo" Width="28" Height="28" CornerRadius="8">
+                        <PathIcon Data="{StaticResource IconSettings}" Classes="icon onPrimary" Width="16" Height="16" />
+                    </Border>
+                    <TextBlock Text="设置" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
                 <Button Grid.Column="1"
-                        Classes="icon"
-                        Click="OnCloseClick"
-                        AutomationProperties.Name="关闭设置"
-                        ToolTip.Tip="关闭">
-                    <PathIcon Data="{StaticResource IconClose}" Classes="icon" />
+                        x:Name="CloseButton"
+                        Classes="caption close"
+                        AutomationProperties.Name="关闭设置">
+                    <PathIcon Data="{StaticResource IconClose}" Classes="captionClose" />
                 </Button>
             </Grid>
+        </Border>
 
-            <Border Grid.Row="1" Classes="card" Margin="0,18,0,0">
-                <StackPanel Spacing="13">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <PathIcon Data="{StaticResource IconLightMode}" Classes="icon primary" />
-                        <TextBlock Text="外观" Classes="section" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <Border Classes="segment" HorizontalAlignment="Left">
-                        <StackPanel Orientation="Horizontal" Spacing="2">
-                            <RadioButton Classes="segment"
-                                         GroupName="theme"
-                                         Content="浅色"
-                                         IsChecked="{Binding IsLightTheme}"
-                                         AutomationProperties.Name="浅色" />
-                            <RadioButton Classes="segment"
-                                         GroupName="theme"
-                                         Content="深色"
-                                         IsChecked="{Binding IsDarkTheme}"
-                                         AutomationProperties.Name="深色" />
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <Grid Margin="20" RowDefinitions="Auto,Auto,Auto">
+                <Border Grid.Row="0" Classes="card">
+                    <StackPanel Spacing="13">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource IconLightMode}" Classes="icon primary" />
+                            <TextBlock Text="外观" Classes="section" VerticalAlignment="Center" />
                         </StackPanel>
-                    </Border>
-                    <TextBlock Text="主题会立即应用，并保存到本地设置。" Classes="caption" />
-                </StackPanel>
-            </Border>
-
-            <Border Grid.Row="2" Classes="card" Margin="0,12,0,0">
-                <StackPanel Spacing="13">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <PathIcon Data="{StaticResource IconFolder}" Classes="icon primary" />
-                        <TextBlock Text="下载位置" Classes="section" VerticalAlignment="Center" />
+                        <Border Classes="segment" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                <RadioButton Classes="segment"
+                                             GroupName="theme"
+                                             Content="浅色"
+                                             IsChecked="{Binding IsLightTheme}"
+                                             AutomationProperties.Name="浅色" />
+                                <RadioButton Classes="segment"
+                                             GroupName="theme"
+                                             Content="深色"
+                                             IsChecked="{Binding IsDarkTheme}"
+                                             AutomationProperties.Name="深色" />
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="主题会立即应用，并保存到本地设置。" Classes="caption" />
                     </StackPanel>
-                    <Border Classes="panel" Padding="12,8" ToolTip.Tip="{Binding DownloadDirectory}">
-                        <TextBlock Text="{Binding DownloadDirectory}"
+                </Border>
+
+                <Border Grid.Row="1" Classes="card" Margin="0,12,0,0">
+                    <StackPanel Spacing="13">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource IconFolder}" Classes="icon primary" />
+                            <TextBlock Text="下载位置" Classes="section" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Border Classes="panel" Padding="12,8" ToolTip.Tip="{Binding DownloadDirectory}">
+                            <TextBlock Text="{Binding DownloadDirectory}"
+                                       Classes="caption"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Content="选择文件夹"
+                                    Command="{Binding ChooseFolderCommand}"
+                                    Classes="tonal compact"
+                                    AutomationProperties.Name="选择文件夹" />
+                            <Button Content="打开文件夹"
+                                    Command="{Binding OpenFolderCommand}"
+                                    Classes="text compact"
+                                    AutomationProperties.Name="打开文件夹" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="2" Classes="card" Margin="0,12,0,0">
+                    <StackPanel Spacing="13">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource IconAccount}" Classes="icon primary" />
+                            <TextBlock Text="账户" Classes="section" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Border Classes="statusDot" Classes.online="{Binding IsLoggedIn}" />
+                            <TextBlock Text="{Binding LoginStatusText, Converter={StaticResource AccountStatusConverter}}"
+                                       ToolTip.Tip="{Binding LoginStatusText}"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       MaxWidth="360" />
+                        </StackPanel>
+                        <TextBlock Text="登录后可下载 1080P 及以上清晰度与高音质音频。"
                                    Classes="caption"
-                                   TextTrimming="CharacterEllipsis" />
-                    </Border>
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <Button Content="选择文件夹"
-                                Command="{Binding ChooseFolderCommand}"
-                                Classes="tonal compact"
-                                AutomationProperties.Name="选择文件夹" />
-                        <Button Content="打开文件夹"
-                                Command="{Binding OpenFolderCommand}"
-                                Classes="text compact"
-                                AutomationProperties.Name="打开文件夹" />
+                                   TextWrapping="Wrap" />
+                        <Button Command="{Binding LogoutCommand}"
+                                Classes="text danger compact"
+                                IsVisible="{Binding IsLoggedIn}"
+                                HorizontalAlignment="Left"
+                                AutomationProperties.Name="退出登录">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <PathIcon Data="{StaticResource IconError}" Classes="icon small error" />
+                                <TextBlock Text="退出登录" FontSize="12" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
-                </StackPanel>
-            </Border>
+                </Border>
 
-            <Border Grid.Row="3" Classes="card" Margin="0,12,0,0">
-                <StackPanel Spacing="13">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <PathIcon Data="{StaticResource IconAccount}" Classes="icon primary" />
-                        <TextBlock Text="账户" Classes="section" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Border Classes="statusDot" Classes.online="{Binding IsLoggedIn}" />
-                        <TextBlock Text="{Binding LoginStatusText, Converter={StaticResource AccountStatusConverter}}"
-                                   ToolTip.Tip="{Binding LoginStatusText}"
-                                   VerticalAlignment="Center"
-                                   TextWrapping="Wrap"
-                                   MaxWidth="360" />
-                    </StackPanel>
-                    <TextBlock Text="登录后可下载 1080P 及以上清晰度与高音质音频。"
-                               Classes="caption"
-                               TextWrapping="Wrap" />
-                    <Button Command="{Binding LogoutCommand}"
-                            Classes="text danger compact"
-                            IsVisible="{Binding IsLoggedIn}"
-                            HorizontalAlignment="Left"
-                            AutomationProperties.Name="退出登录">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Data="{StaticResource IconError}" Classes="icon small error" />
-                            <TextBlock Text="退出登录" FontSize="12" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-            </Border>
-
-        </Grid>
-    </ScrollViewer>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
 </Window>

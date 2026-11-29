@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using BiliExtractor.Desktop.Models;
 using BiliExtractor.Desktop.Services;
 using BiliExtractor.Desktop.ViewModels;
@@ -9,12 +11,22 @@ namespace BiliExtractor.Desktop.Views;
 public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
+    private bool _queueExpanded = true;
 
     public MainWindow(MainWindowViewModel viewModel, AppSettings settings)
     {
         InitializeComponent();
         _viewModel = viewModel;
         DataContext = viewModel;
+
+        WindowChrome.Attach(
+            this,
+            AppTitleBar,
+            MinimizeButton,
+            MaximizeButton,
+            CloseButton,
+            MaximizeGlyph,
+            RestoreGlyph);
 
         viewModel.AttachWindowService(new DesktopWindowService(this));
         ApplySettings(settings);
@@ -39,6 +51,29 @@ public partial class MainWindow : Window
         var maximized = WindowState == Avalonia.Controls.WindowState.Maximized;
         _viewModel.SaveWindowState(Width, Height, Position.X, Position.Y, maximized);
         base.OnClosing(e);
+    }
+
+    private void OnToggleQueueClick(object? sender, RoutedEventArgs e)
+    {
+        _queueExpanded = !_queueExpanded;
+
+        if (_queueExpanded)
+        {
+            WorkspaceGrid.RowDefinitions[3].Height = new GridLength(0.75, GridUnitType.Star);
+            QueueSplitter.IsVisible = true;
+            QueueBody.IsVisible = true;
+        }
+        else
+        {
+            WorkspaceGrid.RowDefinitions[3].Height = GridLength.Auto;
+            QueueSplitter.IsVisible = false;
+            QueueBody.IsVisible = false;
+        }
+
+        QueueChevronUp.IsVisible = _queueExpanded;
+        QueueChevronDown.IsVisible = !_queueExpanded;
+        ToolTip.SetTip(QueueToggleButton, _queueExpanded ? "折叠下载队列" : "展开下载队列");
+        AutomationProperties.SetName(QueueToggleButton, _queueExpanded ? "折叠下载队列" : "展开下载队列");
     }
 
     private void ApplySettings(AppSettings settings)

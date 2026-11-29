@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Interactivity;
 using BiliExtractor.Desktop.ViewModels;
 
 namespace BiliExtractor.Desktop.Views;
@@ -10,7 +9,7 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         DataContext = viewModel;
+        WindowChrome.Attach(this, AppTitleBar, closeButton: CloseButton);
     }
 
-    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
 }

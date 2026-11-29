@@ -123,7 +123,28 @@ public sealed partial class ParsedVideoViewModel : ObservableObject
 
     public bool ShowEpisodes => Mode != ExtractMode.Cover;
 
+    public bool ShowEpisodePanel => Mode != ExtractMode.Cover && Episodes.Count > 1;
+
+    public bool ShowResultSelection => Mode != ExtractMode.Cover;
+
     public bool ShowEpisodeBatchActions => Episodes.Count > 1;
+
+    public bool? ResultSelectionState
+    {
+        get
+        {
+            if (SelectedCount == 0)
+            {
+                return false;
+            }
+
+            return SelectedCount == Episodes.Count ? true : null;
+        }
+        set
+        {
+            BulkSelect(_ => value == true);
+        }
+    }
 
     public bool ShowVideoQuality => Mode == ExtractMode.Video;
 
@@ -308,6 +329,7 @@ public sealed partial class ParsedVideoViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedCount));
         OnPropertyChanged(nameof(SelectedDuration));
         OnPropertyChanged(nameof(SelectionSummary));
+        OnPropertyChanged(nameof(ResultSelectionState));
         OnPropertyChanged(nameof(AddButtonText));
         AddToQueueCommand.NotifyCanExecuteChanged();
     }
@@ -355,6 +377,8 @@ public sealed partial class ParsedVideoViewModel : ObservableObject
     partial void OnModeChanged(ExtractMode value)
     {
         OnPropertyChanged(nameof(ShowEpisodes));
+        OnPropertyChanged(nameof(ShowEpisodePanel));
+        OnPropertyChanged(nameof(ShowResultSelection));
         OnPropertyChanged(nameof(ShowVideoQuality));
         OnPropertyChanged(nameof(ShowAudioQuality));
         OnPropertyChanged(nameof(AddButtonText));

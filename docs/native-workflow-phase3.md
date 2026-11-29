@@ -119,3 +119,4 @@ dotnet test BiliExtractor.sln -c Release --no-restore \
 - 测试截图中包含本机下载路径，属于验收环境信息。
 - 深色主题只补充了队列/筛选/任务状态的实际截图；登录、设置窗口沿用上一阶段已通过的深色验收。
 - 未创建正式 Release，未修改现有 Draft Release。
+第四阶段产品布局与无边框窗口见 [native-window-chrome-phase4.md](native-window-chrome-phase4.md)。
