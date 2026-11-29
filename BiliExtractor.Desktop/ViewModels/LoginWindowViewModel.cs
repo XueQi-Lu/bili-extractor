@@ -15,16 +15,26 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
     private readonly IDesktopWindowService _windowService;
     private readonly DispatcherTimer _timer;
     private readonly CancellationTokenSource _lifetime = new();
-    private string? _qrCodeKey;
-    private DateTimeOffset _expiresAt;
-    private bool _polling;
+    private readonly Func<string, Bitmap?> _qrImageFactory;
+    private QrSession? _qrSession;
+    private int _sessionVersion;
     private bool _disposed;
 
     public LoginWindowViewModel(BiliSession session, IDesktopWindowService windowService)
+        : this(session, windowService, CreateQrBitmap, TimeSpan.FromSeconds(2))
+    {
+    }
+
+    internal LoginWindowViewModel(
+        BiliSession session,
+        IDesktopWindowService windowService,
+        Func<string, Bitmap?> qrImageFactory,
+        TimeSpan pollInterval)
     {
         _session = session;
         _windowService = windowService;
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _qrImageFactory = qrImageFactory;
+        _timer = new DispatcherTimer { Interval = pollInterval };
         _timer.Tick += OnTimerTick;
     }
 
@@ -65,36 +75,41 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
         }
 
         _timer.Stop();
-        _qrCodeKey = null;
         ErrorMessage = null;
         IsBusy = true;
         StatusText = "正在生成二维码…";
 
+        var previous = _qrSession;
+        var session = new QrSession(_lifetime.Token, ++_sessionVersion);
+        session.IsRefreshing = true;
+        _qrSession = session;
+        EndSession(previous);
+
         try
         {
-            var qr = await CreateQrWithRetryAsync(_lifetime.Token);
-            if (_disposed)
+            var qr = await CreateQrWithRetryAsync(session.Token);
+            if (!IsCurrent(session))
             {
                 return;
             }
 
-            _qrCodeKey = qr.QrCodeKey;
-            _expiresAt = qr.ExpiresAt;
+            session.QrCodeKey = qr.QrCodeKey;
+            session.ExpiresAt = qr.ExpiresAt;
             LoginUrl = qr.LoginUrl;
 
-            var image = CreateQrBitmap(qr.LoginUrl);
-            if (_disposed)
+            var image = _qrImageFactory(qr.LoginUrl);
+            if (!IsCurrent(session))
             {
-                image.Dispose();
+                image?.Dispose();
                 return;
             }
 
-            var previous = QrImage;
+            var previousImage = QrImage;
             QrImage = image;
 
             try
             {
-                previous?.Dispose();
+                previousImage?.Dispose();
             }
             catch (ObjectDisposedException)
             {
@@ -104,33 +119,46 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
             StatusText = "请使用 B 站手机客户端扫码";
             _timer.Start();
         }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        catch (OperationCanceledException) when (session.IsCancellationRequested || _lifetime.IsCancellationRequested)
         {
-            // 窗口关闭时取消二维码生成
+            // 新会话或窗口关闭取代了当前二维码生成
         }
         catch (BiliException ex)
         {
-            if (_disposed)
+            if (!IsCurrent(session))
             {
                 return;
             }
 
+            session.IsFinished = true;
             ErrorMessage = ex.Message;
             StatusText = "二维码获取失败";
         }
         catch (Exception ex)
         {
-            if (_disposed)
+            if (!IsCurrent(session))
             {
                 return;
             }
 
+            session.IsFinished = true;
             ErrorMessage = $"二维码生成失败：{ex.Message}";
             StatusText = "二维码获取失败";
         }
         finally
         {
             IsBusy = false;
+            session.IsRefreshing = false;
+
+            if (!IsCurrent(session) || session.IsFinished)
+            {
+                if (ReferenceEquals(_qrSession, session))
+                {
+                    _qrSession = null;
+                }
+
+                session.Dispose();
+            }
         }
     }
 
@@ -159,6 +187,7 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
         }
 
         _timer.Stop();
+        EndCurrentSession();
         IsBusy = true;
         ErrorMessage = null;
         StatusText = "正在验证 SESSDATA…";
@@ -179,7 +208,15 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
 
             if (user is null)
             {
-                await _session.LogoutAsync(_lifetime.Token);
+                try
+                {
+                    await _session.LogoutAsync(_lifetime.Token);
+                }
+                catch (BiliException)
+                {
+                    // 内存凭据已清空；清理失败不覆盖“会话无效”的主错误
+                }
+
                 if (_disposed)
                 {
                     return;
@@ -228,26 +265,37 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Close() => CloseRequested?.Invoke();
 
-    private async void OnTimerTick(object? sender, EventArgs e)
+    private async void OnTimerTick(object? sender, EventArgs e) => await PollOnceAsync();
+
+    internal async Task PollOnceAsync()
     {
-        if (_disposed || _polling || _qrCodeKey is null)
+        var session = _qrSession;
+        if (_disposed || session is null || session.IsPolling || session.QrCodeKey is null || !IsCurrent(session))
         {
             return;
         }
 
-        if (DateTimeOffset.UtcNow >= _expiresAt)
+        if (DateTimeOffset.UtcNow >= session.ExpiresAt)
         {
             _timer.Stop();
+            session.IsFinished = true;
             StatusText = "二维码已过期，请刷新";
+
+            if (ReferenceEquals(_qrSession, session))
+            {
+                _qrSession = null;
+            }
+
+            session.Dispose();
             return;
         }
 
-        _polling = true;
+        session.IsPolling = true;
 
         try
         {
-            var result = await _session.PollLoginAsync(_qrCodeKey, _lifetime.Token);
-            if (_disposed)
+            var result = await _session.PollLoginAsync(session.QrCodeKey, session.Token);
+            if (!IsCurrent(session))
             {
                 return;
             }
@@ -264,54 +312,96 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
 
                 case LoginPollStatus.Expired:
                     _timer.Stop();
+                    session.IsFinished = true;
                     StatusText = "二维码已过期，请刷新";
                     break;
 
                 case LoginPollStatus.Succeeded:
                     _timer.Stop();
+                    session.IsFinished = true;
                     StatusText = "登录成功";
                     ErrorMessage = null;
                     Completed?.Invoke(result.User);
                     break;
             }
         }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        catch (OperationCanceledException) when (session.IsCancellationRequested || _lifetime.IsCancellationRequested)
         {
-            // 窗口关闭时取消状态轮询
+            // 新二维码或窗口关闭取代了当前轮询
         }
         catch (BiliException ex) when (ex.Kind == BiliErrorKind.Network)
         {
-            if (!_disposed)
+            if (IsCurrent(session))
             {
                 StatusText = "网络波动，正在重试…";
             }
         }
         catch (BiliException ex)
         {
-            if (_disposed)
+            if (!IsCurrent(session))
             {
                 return;
             }
 
             _timer.Stop();
+            session.IsFinished = true;
             ErrorMessage = ex.Message;
             StatusText = "登录状态查询失败";
         }
         catch (Exception ex)
         {
-            if (_disposed)
+            if (!IsCurrent(session))
             {
                 return;
             }
 
             _timer.Stop();
+            session.IsFinished = true;
             ErrorMessage = $"登录状态查询失败：{ex.Message}";
             StatusText = "登录状态查询失败";
         }
         finally
         {
-            _polling = false;
+            session.IsPolling = false;
+
+            if (!IsCurrent(session) || session.IsFinished)
+            {
+                if (ReferenceEquals(_qrSession, session))
+                {
+                    _qrSession = null;
+                }
+
+                session.Dispose();
+            }
         }
+    }
+
+    private bool IsCurrent(QrSession session)
+        => !_disposed
+            && ReferenceEquals(_qrSession, session)
+            && session.Version == _sessionVersion;
+
+    private void EndSession(QrSession? session)
+    {
+        if (session is null)
+        {
+            return;
+        }
+
+        session.TryCancel();
+
+        if (!session.IsPolling && !session.IsRefreshing)
+        {
+            session.Dispose();
+        }
+    }
+
+    private void EndCurrentSession()
+    {
+        var session = _qrSession;
+        _qrSession = null;
+        _sessionVersion++;
+        EndSession(session);
     }
 
     private async Task<LoginQrSession> CreateQrWithRetryAsync(CancellationToken cancellationToken)
@@ -352,6 +442,91 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    private sealed class QrSession : IDisposable
+    {
+        private readonly object _gate = new();
+        private readonly CancellationTokenSource _cts;
+        private bool _disposed;
+        private bool _canceled;
+        private int _cancelInProgress;
+
+        public QrSession(CancellationToken lifetimeToken, int version)
+        {
+            Version = version;
+            _cts = CancellationTokenSource.CreateLinkedTokenSource(lifetimeToken);
+        }
+
+        public int Version { get; }
+
+        public string? QrCodeKey { get; set; }
+
+        public DateTimeOffset ExpiresAt { get; set; }
+
+        public bool IsPolling { get; set; }
+
+        public bool IsRefreshing { get; set; }
+
+        public bool IsFinished { get; set; }
+
+        public CancellationToken Token => _cts.Token;
+
+        public bool IsCancellationRequested => _cts.IsCancellationRequested;
+
+        public bool TryCancel()
+        {
+            lock (_gate)
+            {
+                if (_disposed || _canceled)
+                {
+                    return false;
+                }
+
+                _canceled = true;
+                _cancelInProgress++;
+            }
+
+            try
+            {
+                _cts.Cancel();
+                return true;
+            }
+            finally
+            {
+                bool dispose;
+                lock (_gate)
+                {
+                    _cancelInProgress--;
+                    dispose = _disposed && _cancelInProgress == 0;
+                }
+
+                if (dispose)
+                {
+                    _cts.Dispose();
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            bool dispose;
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                dispose = _cancelInProgress == 0;
+            }
+
+            if (dispose)
+            {
+                _cts.Dispose();
+            }
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -362,6 +537,12 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
         _disposed = true;
         _timer.Stop();
         _timer.Tick -= OnTimerTick;
+
+        var session = _qrSession;
+        _qrSession = null;
+        _sessionVersion++;
+        EndSession(session);
+
         _lifetime.Cancel();
 
         var image = QrImage;

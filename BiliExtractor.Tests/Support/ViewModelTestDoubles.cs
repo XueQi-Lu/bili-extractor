@@ -18,6 +18,10 @@ internal sealed class StubBiliApiClient : IBiliApiClient
 
     public Func<BiliLink, CancellationToken, Task<VideoMetadata>>? ResolveHandler { get; set; }
 
+    public Func<CancellationToken, Task<LoginQrSession>>? CreateLoginQrHandler { get; set; }
+
+    public Func<string, CancellationToken, Task<LoginPollResult>>? PollLoginHandler { get; set; }
+
     public Func<BiliLink, EpisodeItem, CancellationToken, Task<PlaybackInfo>>? ProbeHandler { get; set; }
 
     private int _probeCount;
@@ -41,19 +45,23 @@ internal sealed class StubBiliApiClient : IBiliApiClient
             ?? throw new InvalidOperationException("未配置 ProbeHandler。");
     }
 
-    public Task<string> GetMergedVideoUrlAsync(BiliLink link, EpisodeItem episode, int qualityId, CancellationToken cancellationToken = default)
-        => throw new NotSupportedException();
-
     public Task<LoginQrSession> CreateLoginQrAsync(CancellationToken cancellationToken = default)
-        => throw new NotSupportedException();
+        => CreateLoginQrHandler?.Invoke(cancellationToken)
+            ?? throw new InvalidOperationException("未配置 CreateLoginQrHandler。");
 
     public Task<LoginPollResult> PollLoginAsync(string qrCodeKey, CancellationToken cancellationToken = default)
+        => PollLoginHandler?.Invoke(qrCodeKey, cancellationToken)
+            ?? throw new InvalidOperationException("未配置 PollLoginHandler。");
+
+    public Task<string> GetMergedVideoUrlAsync(BiliLink link, EpisodeItem episode, int qualityId, CancellationToken cancellationToken = default)
         => throw new NotSupportedException();
 }
 
 internal sealed class InMemoryCredentialStore : ICredentialStore
 {
     public BiliCredential? Credential { get; set; }
+
+    public Exception? DeleteException { get; set; }
 
     public string? ActiveBackend => "test";
 
@@ -70,6 +78,11 @@ internal sealed class InMemoryCredentialStore : ICredentialStore
 
     public Task DeleteAsync(CancellationToken cancellationToken = default)
     {
+        if (DeleteException is not null)
+        {
+            return Task.FromException(DeleteException);
+        }
+
         Credential = null;
         return Task.CompletedTask;
     }

@@ -358,6 +358,38 @@ public class CredentialTests
         Assert.Equal("restored", session.Credential!.SessData);
     }
 
+    [Fact]
+    public async Task SecureCredentialStore_DeleteFailure_ReportsAndThrows()
+    {
+        var store = new SecureCredentialStore(new ICredentialBackend[]
+        {
+            new FailingDeleteBackend("失败后端"),
+        });
+
+        var exception = await Assert.ThrowsAsync<BiliException>(() => store.DeleteAsync());
+
+        Assert.Equal(BiliErrorKind.Storage, exception.Kind);
+        Assert.NotNull(store.LastError);
+        Assert.Contains("删除失败", store.LastError);
+    }
+
+    [Fact]
+    public async Task Session_Logout_DeleteFailure_ClearsMemoryAndThrows()
+    {
+        var store = new FailingDeleteCredentialStore
+        {
+            Credential = new BiliCredential { SessData = "session" },
+        };
+        using var session = new BiliSession(new BiliApiClient(new FakeBiliTransport()), store);
+
+        Assert.True(await session.RestoreAsync());
+        Assert.True(session.IsLoggedIn);
+
+        await Assert.ThrowsAsync<BiliException>(() => session.LogoutAsync());
+
+        Assert.False(session.IsLoggedIn);
+    }
+
     private static string NewTempDirectory()
     {
         var directory = Path.Combine(
@@ -390,6 +422,48 @@ public class CredentialTests
             Credential = null;
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class FailingDeleteBackend : ICredentialBackend
+    {
+        public FailingDeleteBackend(string name)
+        {
+            Name = name;
+        }
+
+        public string Name { get; }
+
+        public bool IsAvailable => true;
+
+        public Task<byte[]?> LoadAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<byte[]?>(null);
+
+        public Task SaveAsync(byte[] payload, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task DeleteAsync(CancellationToken cancellationToken = default)
+            => Task.FromException(new IOException("删除失败"));
+    }
+
+    private sealed class FailingDeleteCredentialStore : ICredentialStore
+    {
+        public BiliCredential? Credential { get; set; }
+
+        public string? ActiveBackend => "失败存储";
+
+        public string? LastError => null;
+
+        public Task<BiliCredential?> LoadAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(Credential);
+
+        public Task SaveAsync(BiliCredential credential, CancellationToken cancellationToken = default)
+        {
+            Credential = credential;
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteAsync(CancellationToken cancellationToken = default)
+            => Task.FromException(new BiliException(BiliErrorKind.Storage, "无法删除凭据"));
     }
 
     private sealed class MemoryBackend : ICredentialBackend

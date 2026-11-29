@@ -150,7 +150,22 @@ public sealed partial class AccountSessionViewModel : ObservableObject, IDisposa
 
         try
         {
-            await _session.LogoutAsync(_lifetime.Token);
+            string? cleanupError = null;
+
+            try
+            {
+                await _session.LogoutAsync(_lifetime.Token);
+            }
+            catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (BiliException ex)
+            {
+                // 内存凭据已清空，但持久化删除失败；仍然反映为游客并提示用户。
+                cleanupError = ex.Message;
+            }
+
             if (_disposed)
             {
                 return;
@@ -158,7 +173,9 @@ public sealed partial class AccountSessionViewModel : ObservableObject, IDisposa
 
             IsLoggedIn = false;
             LoginStatusText = "游客模式";
-            SetStatus("已退出登录，正在恢复游客画质…");
+            SetStatus(cleanupError is null
+                ? "已退出登录，正在恢复游客画质…"
+                : $"已退出登录，但本地凭据删除失败：{cleanupError}");
             await _refreshQualities();
 
             if (_disposed)
@@ -166,11 +183,9 @@ public sealed partial class AccountSessionViewModel : ObservableObject, IDisposa
                 return;
             }
 
-            SetStatus("已退出登录。");
-        }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
-        {
-            // 窗口关闭时取消退出流程
+            SetStatus(cleanupError is null
+                ? "已退出登录。"
+                : "已退出登录，但本地凭据可能仍存在，请重新登录后再次退出或手动清理。");
         }
         finally
         {

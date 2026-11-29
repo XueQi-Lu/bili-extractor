@@ -167,6 +167,35 @@ public class AccountSessionViewModelTests
         Assert.Equal("已退出登录。", statuses[^1]);
     }
 
+    [Fact]
+    public async Task Logout_DeleteFailure_ReportsWarningAndGuestState()
+    {
+        var api = new StubBiliApiClient
+        {
+            CurrentUser = new BiliUser { Name = "Alice" },
+        };
+        var store = new InMemoryCredentialStore
+        {
+            Credential = new BiliCredential { SessData = "session" },
+            DeleteException = new BiliException(BiliErrorKind.Storage, "本地凭据删除失败"),
+        };
+        using var session = new BiliSession(api, store);
+        var statuses = new List<string>();
+        using var account = new AccountSessionViewModel(
+            session,
+            _ => Task.FromResult<LoginResult?>(null),
+            () => Task.CompletedTask,
+            statuses.Add);
+
+        await account.InitializeAsync();
+        await account.LogoutCommand.ExecuteAsync(null);
+
+        Assert.False(account.IsLoggedIn);
+        Assert.Equal("游客模式", account.LoginStatusText);
+        Assert.Contains(statuses, status => status.Contains("本地凭据删除失败"));
+        Assert.Contains("本地凭据可能仍存在", statuses[^1]);
+    }
+
     private static AccountSessionViewModel CreateAccount(BiliSession session, List<string> statuses)
         => new(
             session,

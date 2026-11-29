@@ -149,6 +149,9 @@ public sealed class SecureCredentialStore : ICredentialStore
 
     public async Task DeleteAsync(CancellationToken cancellationToken = default)
     {
+        LastError = null;
+        var errors = new List<string>();
+
         foreach (var backend in _backends)
         {
             if (!backend.IsAvailable)
@@ -166,11 +169,19 @@ public sealed class SecureCredentialStore : ICredentialStore
             }
             catch (Exception ex)
             {
-                LastError = $"{backend.Name}：{ex.Message}";
+                errors.Add($"{backend.Name}：{ex.Message}");
             }
         }
 
         ActiveBackend = null;
+
+        if (errors.Count > 0)
+        {
+            LastError = string.Join("；", errors);
+            throw new BiliException(
+                BiliErrorKind.Storage,
+                $"无法完全删除本地登录凭证。{LastError}");
+        }
     }
 
     private static string DefaultDirectory()
