@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using BiliExtractor.Core.Models;
 using BiliExtractor.Core.Security;
 using BiliExtractor.Core.Services;
@@ -246,6 +247,60 @@ public class CredentialTests
     }
 
     [Fact]
+    public async Task Store_LoadsNewestCredentialAcrossBackends()
+    {
+        var older = new MemoryBackend("旧后端");
+        var newer = new MemoryBackend("新后端");
+        var t0 = DateTimeOffset.UtcNow.AddHours(-1);
+
+        await older.SaveAsync(JsonSerializer.SerializeToUtf8Bytes(new BiliCredential
+        {
+            SessData = "old-session",
+            SavedAt = t0,
+        }));
+        await newer.SaveAsync(JsonSerializer.SerializeToUtf8Bytes(new BiliCredential
+        {
+            SessData = "new-session",
+            SavedAt = t0.AddMinutes(30),
+        }));
+
+        var store = new SecureCredentialStore(new ICredentialBackend[] { older, newer });
+        var loaded = await store.LoadAsync();
+
+        Assert.NotNull(loaded);
+        Assert.Equal("new-session", loaded!.SessData);
+        Assert.Equal("新后端", store.ActiveBackend);
+    }
+
+    [Fact]
+    public async Task DpapiBackend_UpdatesAndDeletesCredential()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var directory = NewTempDirectory();
+        try
+        {
+            var backend = new DpapiCredentialBackend(directory);
+            var first = Encoding.UTF8.GetBytes("first");
+            var second = Encoding.UTF8.GetBytes("second");
+
+            await backend.SaveAsync(first);
+            await backend.SaveAsync(second);
+            Assert.Equal(second, await backend.LoadAsync());
+
+            await backend.DeleteAsync();
+            Assert.Null(await backend.LoadAsync());
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
     public async Task DpapiBackend_RoundTripsOnWindows()
     {
         if (!OperatingSystem.IsWindows())
@@ -333,6 +388,35 @@ public class CredentialTests
         public Task DeleteAsync(CancellationToken cancellationToken = default)
         {
             Credential = null;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class MemoryBackend : ICredentialBackend
+    {
+        private byte[]? _payload;
+
+        public MemoryBackend(string name)
+        {
+            Name = name;
+        }
+
+        public string Name { get; }
+
+        public bool IsAvailable => true;
+
+        public Task<byte[]?> LoadAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(_payload);
+
+        public Task SaveAsync(byte[] payload, CancellationToken cancellationToken = default)
+        {
+            _payload = payload;
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteAsync(CancellationToken cancellationToken = default)
+        {
+            _payload = null;
             return Task.CompletedTask;
         }
     }

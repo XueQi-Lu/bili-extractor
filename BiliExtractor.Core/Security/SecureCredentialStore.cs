@@ -60,6 +60,9 @@ public sealed class SecureCredentialStore : ICredentialStore
     {
         LastError = null;
 
+        BiliCredential? newest = null;
+        string? newestBackend = null;
+
         foreach (var backend in _backends)
         {
             if (!backend.IsAvailable)
@@ -76,10 +79,15 @@ public sealed class SecureCredentialStore : ICredentialStore
                 }
 
                 var credential = JsonSerializer.Deserialize<BiliCredential>(payload, JsonOptions);
-                if (credential?.HasSession == true)
+                if (credential?.HasSession != true)
                 {
-                    ActiveBackend = backend.Name;
-                    return credential;
+                    continue;
+                }
+
+                if (newest is null || credential.SavedAt > newest.SavedAt)
+                {
+                    newest = credential;
+                    newestBackend = backend.Name;
                 }
             }
             catch (OperationCanceledException)
@@ -92,7 +100,12 @@ public sealed class SecureCredentialStore : ICredentialStore
             }
         }
 
-        return null;
+        if (newest is not null)
+        {
+            ActiveBackend = newestBackend;
+        }
+
+        return newest;
     }
 
     public async Task SaveAsync(BiliCredential credential, CancellationToken cancellationToken = default)
