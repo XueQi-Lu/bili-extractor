@@ -59,6 +59,31 @@ public class ThumbnailServiceTests
     }
 
     [Fact]
+    public async Task Cache_TrimsToConfiguredFileLimit()
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var handler = new BytesHandler(CreatePng(64, 36));
+            using var http = new HttpClient(handler);
+            using var service = new ThumbnailService(http, directory, maxCacheFiles: 1);
+
+            var first = await service.GetThumbnailAsync("https://i0.hdslb.com/one.png", 32, 32);
+            File.SetLastWriteTimeUtc(first, DateTime.UtcNow.AddHours(-1));
+
+            await service.GetThumbnailAsync("https://i0.hdslb.com/two.png", 32, 32);
+
+            var files = Directory.GetFiles(directory, "*.jpg");
+            Assert.Single(files);
+            Assert.False(File.Exists(first));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
     public async Task InvalidImage_ThrowsWithoutLeavingCache()
     {
         var directory = NewTempDirectory();

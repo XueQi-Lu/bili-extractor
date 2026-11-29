@@ -238,6 +238,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         IsBusy = true;
+        ReleaseParsedThumbnails(ParsedItems);
         ParsedItems.Clear();
 
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -491,6 +492,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    private static void ReleaseParsedThumbnails(IEnumerable<ParsedVideoViewModel> items)
+    {
+        var paths = items
+            .Select(item => item.CoverThumbnailPath)
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .ToArray();
+
+        if (paths.Length > 0)
+        {
+            ThumbnailImageCache.Shared.Release(paths);
+        }
+    }
+
     private void OnEngineTaskChanged(object? sender, DownloadTaskChangedEventArgs e)
     {
         if (_disposed)
@@ -566,6 +580,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _engine.TaskChanged -= OnEngineTaskChanged;
+        ReleaseParsedThumbnails(ParsedItems);
         _engine.Dispose();
         _session.Dispose();
 

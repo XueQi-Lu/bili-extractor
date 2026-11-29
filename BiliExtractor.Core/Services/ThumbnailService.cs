@@ -11,9 +11,17 @@ public sealed class ThumbnailService : IThumbnailService, IDisposable
     private readonly HttpClient _http;
     private readonly bool _ownsHttpClient;
     private readonly string _cacheDirectory;
+    private readonly int _maxCacheFiles;
 
-    public ThumbnailService(HttpClient? httpClient = null, string? cacheDirectory = null)
+    public ThumbnailService(HttpClient? httpClient = null, string? cacheDirectory = null, int maxCacheFiles = 256)
     {
+        if (maxCacheFiles <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxCacheFiles), "缩略图缓存数量必须大于 0。");
+        }
+
+        _maxCacheFiles = maxCacheFiles;
+
         if (httpClient is null)
         {
             var handler = new HttpClientHandler
@@ -79,6 +87,7 @@ public sealed class ThumbnailService : IThumbnailService, IDisposable
             }
 
             File.Move(temporaryPath, cachePath, overwrite: true);
+            TrimDiskCache();
             return cachePath;
         }
         finally
@@ -138,6 +147,42 @@ public sealed class ThumbnailService : IThumbnailService, IDisposable
         var key = $"{url}|{targetWidth}x{targetHeight}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))).ToLowerInvariant();
         return Path.Combine(_cacheDirectory, hash + ".jpg");
+    }
+
+    private void TrimDiskCache()
+    {
+        try
+        {
+            var stale = new DirectoryInfo(_cacheDirectory)
+                .EnumerateFiles("*.jpg")
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .Skip(_maxCacheFiles)
+                .ToArray();
+
+            foreach (var file in stale)
+            {
+                try
+                {
+                    file.Delete();
+                }
+                catch (IOException)
+                {
+                    // 由下一次写入继续清理
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // 同上
+                }
+            }
+        }
+        catch (IOException)
+        {
+            // 缓存目录暂时不可用时不影响下载
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // 同上
+        }
     }
 
     public static string DefaultCacheDirectory()
