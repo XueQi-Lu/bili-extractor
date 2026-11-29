@@ -4,301 +4,502 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:BiliExtractor.Desktop.ViewModels"
         xmlns:models="using:BiliExtractor.Core.Models"
-        mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="840"
+        mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="860"
         x:Class="BiliExtractor.Desktop.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="哔哩提取器"
-        Width="1240" Height="840"
-        MinWidth="1000" MinHeight="680"
+        Width="1280" Height="860"
+        MinWidth="1024" MinHeight="700"
         WindowStartupLocation="CenterScreen">
 
-    <Grid Margin="28,24,28,24" RowDefinitions="Auto,Auto,*">
-        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <Border Classes="logo">
-                    <TextBlock Text="B"
-                               FontSize="20"
-                               FontWeight="Bold"
-                               Foreground="{DynamicResource OnPrimaryBrush}"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center" />
+    <Grid RowDefinitions="Auto,*">
+        <Border Padding="24,14,24,10" Background="{DynamicResource AppBackgroundBrush}">
+            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Border Classes="logo" Width="36" Height="36" CornerRadius="10">
+                        <PathIcon Data="{StaticResource IconLink}"
+                                  Classes="icon onPrimary"
+                                  Width="20"
+                                  Height="20" />
+                    </Border>
+                    <StackPanel Spacing="1" VerticalAlignment="Center">
+                        <TextBlock Text="哔哩提取器" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock Text="原生下载工具" Classes="caption" />
+                    </StackPanel>
+                </StackPanel>
+
+                <Border Grid.Column="1" Classes="segment" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <RadioButton Classes="segment"
+                                     GroupName="extract-mode"
+                                     Content="视频 MP4"
+                                     IsChecked="{Binding IsVideoMode}"
+                                     AutomationProperties.Name="视频 MP4" AutomationProperties.AutomationId="ModeVideo" />
+                        <RadioButton Classes="segment"
+                                     GroupName="extract-mode"
+                                     Content="音频 M4A"
+                                     IsChecked="{Binding IsAudioMode}"
+                                     AutomationProperties.Name="音频 M4A" AutomationProperties.AutomationId="ModeAudio" />
+                        <RadioButton Classes="segment"
+                                     GroupName="extract-mode"
+                                     Content="封面 JPG"
+                                     IsChecked="{Binding IsCoverMode}"
+                                     AutomationProperties.Name="封面 JPG" AutomationProperties.AutomationId="ModeCover" />
+                    </StackPanel>
                 </Border>
-                <StackPanel Spacing="1" VerticalAlignment="Center">
-                    <TextBlock Text="哔哩提取器" Classes="title" />
-                    <TextBlock Text="Material 3 · 原生桌面版" Classes="caption" />
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Button Command="{Binding LoginCommand}"
+                            Classes="pill"
+                            Classes.loggedIn="{Binding IsLoggedIn}"
+                            AutomationProperties.Name="登录状态"
+                            AutomationProperties.AutomationId="LoginButton"
+                            MaxWidth="230"
+                            ToolTip.Tip="扫码登录 / 切换账号">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <PathIcon Data="{StaticResource IconAccount}" Classes="icon small" />
+                            <Border Classes="statusDot" Classes.online="{Binding IsLoggedIn}" />
+                            <TextBlock Text="{Binding LoginStatusText, Converter={StaticResource AccountStatusConverter}}"
+                                       ToolTip.Tip="{Binding LoginStatusText}"
+                                       FontSize="12"
+                                       MaxWidth="158"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Command="{Binding ToggleThemeCommand}"
+                            Classes="text"
+                            AutomationProperties.Name="切换主题"
+                            AutomationProperties.AutomationId="ThemeButton"
+                            ToolTip.Tip="切换浅色 / 深色主题">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Data="{StaticResource IconDarkMode}"
+                                      Classes="icon small"
+                                      IsVisible="{Binding IsLightTheme}" />
+                            <PathIcon Data="{StaticResource IconLightMode}"
+                                      Classes="icon small"
+                                      IsVisible="{Binding IsDarkTheme}" />
+                            <TextBlock Text="{Binding ThemeButtonText}" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Classes="icon"
+                            Command="{Binding OpenSettingsCommand}"
+                            AutomationProperties.Name="设置"
+                            AutomationProperties.AutomationId="SettingsButton"
+                            ToolTip.Tip="设置">
+                        <PathIcon Data="{StaticResource IconSettings}" Classes="icon" />
+                    </Button>
                 </StackPanel>
-            </StackPanel>
-
-            <Border Grid.Column="1" Classes="segment" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Spacing="2">
-                    <RadioButton Classes="segment" GroupName="extract-mode" Content="视频 MP4" IsChecked="{Binding IsVideoMode}" />
-                    <RadioButton Classes="segment" GroupName="extract-mode" Content="音频 M4A" IsChecked="{Binding IsAudioMode}" />
-                    <RadioButton Classes="segment" GroupName="extract-mode" Content="封面 JPG" IsChecked="{Binding IsCoverMode}" />
-                </StackPanel>
-            </Border>
-
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <Button Command="{Binding LoginCommand}"
-                        Classes="pill"
-                        Classes.loggedIn="{Binding IsLoggedIn}"
-                        AutomationProperties.Name="登录状态"
-                        MaxWidth="220"
-                        ToolTip.Tip="扫码登录 / 切换账号">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Border Classes="statusDot" Classes.online="{Binding IsLoggedIn}" />
-                        <TextBlock Text="{Binding LoginStatusText}" FontSize="12" MaxWidth="160"
-                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button Classes="text" Content="{Binding ThemeButtonText}" Command="{Binding ToggleThemeCommand}" ToolTip.Tip="切换浅色 / 深色主题" />
-                <Button Classes="text" Content="设置" Command="{Binding OpenSettingsCommand}" />
-            </StackPanel>
-        </Grid>
-
-        <Border Grid.Row="1" Classes="card" Margin="0,20,0,0">
-            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="链接解析" Classes="section" />
-                    <Border Grid.Column="1" Classes="chip">
-                        <TextBlock Text="{Binding BatchHint}" Classes="caption" />
-                    </Border>
-                </Grid>
-
-                <TextBox Grid.Row="1"
-                         Margin="0,12,0,0"
-                         Height="96"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         Text="{Binding InputText, Mode=TwoWay}"
-                         Watermark="粘贴 BV 号、av 号、视频链接、b23.tv 短链或番剧 ep / ss，每行一条" />
-
-                <Grid Grid.Row="2" Margin="0,12,0,0" ColumnDefinitions="Auto,*">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <Button Content="解析链接" Command="{Binding ParseCommand}" Classes="primary" Padding="20,8" />
-                        <Button Content="清空" Command="{Binding ClearInputCommand}" Classes="text" />
-                        <Button Content="取消全部" Command="{Binding CancelAllCommand}" Classes="text" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="16,0,0,0">
-                        <ProgressBar IsIndeterminate="True" Width="48" Height="4" IsVisible="{Binding IsBusy}" />
-                        <TextBlock Text="{Binding StatusMessage}" Classes="caption" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Grid>
-
-                <Border Grid.Row="3" Classes="divider" Margin="0,16" />
-
-                <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto,Auto">
-                    <TextBlock Text="保存位置" Classes="caption" VerticalAlignment="Center" />
-                    <Border Grid.Column="1" Classes="panel" Padding="12,7" Margin="12,0"
-                            ToolTip.Tip="{Binding DownloadDirectory}">
-                        <TextBlock Text="{Binding DownloadDirectory}" Classes="caption" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                    </Border>
-                    <Button Grid.Column="2" Content="选择文件夹" Command="{Binding ChooseFolderCommand}" Classes="tonal" Padding="14,6" />
-                    <Button Grid.Column="3" Content="打开文件夹" Command="{Binding OpenFolderCommand}" Classes="text" Margin="6,0,0,0" />
-                </Grid>
             </Grid>
         </Border>
 
-        <Grid Grid.Row="2" Margin="0,16,0,0" ColumnDefinitions="5*,4*">
-            <Border Grid.Column="0" Classes="card" Margin="0,0,8,0">
-                <Grid RowDefinitions="Auto,*">
-                    <TextBlock Text="{Binding ParsedHeader}" Classes="section" />
+        <Grid Grid.Row="1" Margin="24,6,24,24" RowDefinitions="Auto,*">
+            <Border Classes="card">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Orientation="Horizontal" Spacing="9">
+                            <PathIcon Data="{StaticResource IconSearch}" Classes="icon primary" />
+                            <TextBlock Text="链接解析" Classes="section" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Classes="chip">
+                            <TextBlock Text="{Binding BatchHint}" Classes="caption" />
+                        </Border>
+                    </Grid>
 
-                    <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6"
-                                IsVisible="{Binding HasNoParsedItems}">
-                        <TextBlock Text="还没有解析结果" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                        <TextBlock Text="粘贴链接并点击「解析链接」，结果会显示在这里。"
-                                   Classes="caption" HorizontalAlignment="Center" TextWrapping="Wrap" />
-                    </StackPanel>
+                    <Grid Grid.Row="1" Margin="0,14,0,0">
+                        <TextBox Classes="search"
+                                 Height="94"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 Text="{Binding InputText, Mode=TwoWay}"
+                                 AutomationProperties.AutomationId="LinkInput"
+                                 Watermark="粘贴 BV 号、av 号、视频链接、b23.tv 短链或番剧 ep / ss，每行一条" />
+                        <PathIcon Data="{StaticResource IconLink}"
+                                  Classes="icon"
+                                  HorizontalAlignment="Left"
+                                  VerticalAlignment="Top"
+                                  Margin="15,15,0,0"
+                                  IsHitTestVisible="False" />
+                    </Grid>
 
-                    <ScrollViewer Grid.Row="1" Margin="0,12,0,0"
-                                  VerticalScrollBarVisibility="Auto"
-                                  IsVisible="{Binding HasParsedItems}">
-                        <ItemsControl ItemsSource="{Binding ParsedItems}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ParsedVideoViewModel">
-                                    <Border Classes="subcard" Margin="0,0,0,12">
-                                        <StackPanel Spacing="10">
-                                            <Grid ColumnDefinitions="Auto,*,Auto">
-                                                <Border Width="112" Height="64"
-                                                        CornerRadius="12"
-                                                        Background="{DynamicResource SurfaceVariantBrush}"
-                                                        ClipToBounds="True"
-                                                        VerticalAlignment="Top">
-                                                    <Image Source="{Binding CoverThumbnailPath, Converter={StaticResource ThumbnailPathConverter}}"
-                                                           Stretch="UniformToFill" />
+                    <Grid Grid.Row="2" Margin="0,12,0,0" ColumnDefinitions="Auto,*">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Content="解析链接"
+                                    Command="{Binding ParseCommand}"
+                                    Classes="primary"
+                                    Padding="20,8"
+                                    AutomationProperties.Name="解析链接" AutomationProperties.AutomationId="ParseButton" />
+                            <Button Content="清空"
+                                    Command="{Binding ClearInputCommand}"
+                                    Classes="text"
+                                    AutomationProperties.Name="清空" AutomationProperties.AutomationId="ClearButton" />
+                            <Button Content="取消全部"
+                                    Command="{Binding CancelAllCommand}"
+                                    Classes="text"
+                                    AutomationProperties.Name="取消全部" AutomationProperties.AutomationId="CancelAllButton" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1"
+                                    Orientation="Horizontal"
+                                    Spacing="10"
+                                    VerticalAlignment="Center"
+                                    Margin="16,0,0,0">
+                            <ProgressBar IsIndeterminate="True"
+                                         Width="42"
+                                         Height="4"
+                                         IsVisible="{Binding IsBusy}" />
+                            <TextBlock Text="{Binding StatusMessage}"
+                                       Classes="caption"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Grid.Row="3" Classes="divider" Margin="0,16,0,12" />
+                    <Grid Grid.Row="4" ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+                        <PathIcon Data="{StaticResource IconFolder}" Classes="icon small" />
+                        <TextBlock Grid.Column="1"
+                                   Text="保存到"
+                                   Classes="caption"
+                                   VerticalAlignment="Center"
+                                   Margin="8,0,0,0" />
+                        <Border Grid.Column="2"
+                                Classes="panel"
+                                Padding="10,7"
+                                Margin="12,0"
+                                ToolTip.Tip="{Binding DownloadDirectory}">
+                            <TextBlock Text="{Binding DownloadDirectory}"
+                                       Classes="caption"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                        </Border>
+                        <Button Grid.Column="3"
+                                Content="选择文件夹"
+                                Command="{Binding ChooseFolderCommand}"
+                                Classes="tonal compact"
+                                AutomationProperties.Name="选择文件夹" />
+                        <Button Grid.Column="4"
+                                Content="打开文件夹"
+                                Command="{Binding OpenFolderCommand}"
+                                Classes="text compact"
+                                Margin="4,0,0,0"
+                                AutomationProperties.Name="打开文件夹" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="1" Margin="0,16,0,0" ColumnDefinitions="3*,2*">
+                <Border Grid.Column="0" Classes="card" Margin="0,0,8,0">
+                    <Grid RowDefinitions="Auto,*">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <PathIcon Data="{StaticResource IconMovie}" Classes="icon primary" />
+                                <TextBlock Text="{Binding ParsedHeader}" Classes="section" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Classes="chip">
+                                <TextBlock Text="可多选分集" Classes="caption" />
+                            </Border>
+                        </Grid>
+
+                        <StackPanel Grid.Row="1"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Center"
+                                    Spacing="8"
+                                    IsVisible="{Binding HasNoParsedItems}">
+                            <Border Width="52" Height="52" CornerRadius="16" Background="{DynamicResource SurfaceVariantBrush}">
+                                <PathIcon Data="{StaticResource IconLink}" Classes="icon large" />
+                            </Border>
+                            <TextBlock Text="还没有解析结果" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                            <TextBlock Text="粘贴链接并点击「解析链接」，结果会显示在这里。"
+                                       Classes="caption"
+                                       HorizontalAlignment="Center"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <ScrollViewer Grid.Row="1"
+                                      Margin="0,12,0,0"
+                                      VerticalScrollBarVisibility="Auto"
+                                      IsVisible="{Binding HasParsedItems}">
+                            <ItemsControl ItemsSource="{Binding ParsedItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ParsedVideoViewModel">
+                                        <Border Classes="subcard" Margin="0,0,0,12" Padding="16">
+                                            <StackPanel Spacing="10">
+                                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                                    <Border Width="144" Height="81"
+                                                            CornerRadius="10"
+                                                            Background="{DynamicResource SurfaceVariantStrongBrush}"
+                                                            ClipToBounds="True"
+                                                            VerticalAlignment="Top">
+                                                        <Image Source="{Binding CoverThumbnailPath, Converter={StaticResource ThumbnailPathConverter}}"
+                                                               Stretch="UniformToFill" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="3" Margin="12,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Title}"
+                                                                   FontWeight="SemiBold"
+                                                                   TextWrapping="Wrap"
+                                                                   ToolTip.Tip="{Binding Title}" />
+                                                        <TextBlock Text="{Binding InfoText}" Classes="caption" />
+                                                    </StackPanel>
+                                                    <Button Grid.Column="2"
+                                                            Content="{Binding AddButtonText}"
+                                                            Command="{Binding AddToQueueCommand}"
+                                                            Classes="primary compact"
+                                                            Padding="13,6"
+                                                            VerticalAlignment="Top"
+                                                            AutomationProperties.Name="{Binding AddButtonText}" AutomationProperties.AutomationId="AddToQueueButton" />
+                                                </Grid>
+
+                                                <Border Classes="errorNotice" IsVisible="{Binding HasError}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                                        <PathIcon Data="{StaticResource IconError}" Classes="icon small error" />
+                                                        <TextBlock Text="{Binding ErrorMessage}" Classes="errorText" VerticalAlignment="Center" />
+                                                    </StackPanel>
                                                 </Border>
-                                                <StackPanel Grid.Column="1" Spacing="2" Margin="12,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                    <TextBlock Text="{Binding InfoText}" Classes="caption" />
+                                                <Border Classes="warningNotice" IsVisible="{Binding HasNotice}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                                        <PathIcon Data="{StaticResource IconWarning}" Classes="icon small warning" />
+                                                        <TextBlock Text="{Binding Notice}" Classes="noticeText" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <ProgressBar IsIndeterminate="True" Height="4" IsVisible="{Binding IsProbing}" />
+
+                                                <Grid ColumnDefinitions="Auto,220,Auto" IsVisible="{Binding ShowVideoQuality}">
+                                                    <TextBlock Text="清晰度" Classes="caption" VerticalAlignment="Center" />
+                                                    <ComboBox Grid.Column="1"
+                                                              Margin="10,0"
+                                                              ItemsSource="{Binding VideoQualities}"
+                                                              SelectedItem="{Binding SelectedQuality}">
+                                                        <ComboBox.ItemTemplate>
+                                                            <DataTemplate x:DataType="models:QualityOption">
+                                                                <TextBlock Text="{Binding Label}" />
+                                                            </DataTemplate>
+                                                        </ComboBox.ItemTemplate>
+                                                    </ComboBox>
+                                                    <TextBlock Grid.Column="2"
+                                                               Text="DASH 档位自动无损合并"
+                                                               Classes="caption"
+                                                               VerticalAlignment="Center" />
+                                                </Grid>
+
+                                                <Grid ColumnDefinitions="Auto,220,Auto" IsVisible="{Binding ShowAudioQuality}">
+                                                    <TextBlock Text="音质" Classes="caption" VerticalAlignment="Center" />
+                                                    <ComboBox Grid.Column="1"
+                                                              Margin="10,0"
+                                                              ItemsSource="{Binding AudioQualities}"
+                                                              SelectedItem="{Binding SelectedAudio}">
+                                                        <ComboBox.ItemTemplate>
+                                                            <DataTemplate x:DataType="models:AudioQualityOption">
+                                                                <TextBlock Text="{Binding Label}" />
+                                                            </DataTemplate>
+                                                        </ComboBox.ItemTemplate>
+                                                    </ComboBox>
+                                                    <TextBlock Grid.Column="2" Text="M4A 音频" Classes="caption" VerticalAlignment="Center" />
+                                                </Grid>
+
+                                                <Border Classes="panel" IsVisible="{Binding ShowEpisodes}" Padding="12">
+                                                    <Grid RowDefinitions="Auto,Auto">
+                                                        <Grid ColumnDefinitions="*,Auto">
+                                                            <TextBlock Text="{Binding SelectionSummary}"
+                                                                       FontSize="12"
+                                                                       FontWeight="SemiBold"
+                                                                       VerticalAlignment="Center" />
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                                                                <Button Classes="text compact"
+                                                                        Content="全选"
+                                                                        Command="{Binding SelectAllCommand}"
+                                                                        FontSize="12" />
+                                                                <Button Classes="text compact"
+                                                                        Content="反选"
+                                                                        Command="{Binding SelectInvertCommand}"
+                                                                        FontSize="12" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                        <ListBox Grid.Row="1"
+                                                                 Margin="0,5,0,0"
+                                                                 MaxHeight="170"
+                                                                 ItemsSource="{Binding Episodes}"
+                                                                 Background="Transparent"
+                                                                 BorderThickness="0"
+                                                                 Padding="0"
+                                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                                            <ListBox.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <VirtualizingStackPanel />
+                                                                </ItemsPanelTemplate>
+                                                            </ListBox.ItemsPanel>
+                                                            <ListBox.Styles>
+                                                                <Style Selector="ListBoxItem">
+                                                                    <Setter Property="Height" Value="32" />
+                                                                    <Setter Property="Padding" Value="4,0" />
+                                                                    <Setter Property="Margin" Value="0" />
+                                                                </Style>
+                                                            </ListBox.Styles>
+                                                            <ListBox.ItemTemplate>
+                                                                <DataTemplate x:DataType="vm:ParsedEpisodeViewModel">
+                                                                    <CheckBox Content="{Binding DisplayText}"
+                                                                              IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                              Height="32"
+                                                                              VerticalContentAlignment="Center"
+                                                                              FontSize="12" />
+                                                                </DataTemplate>
+                                                            </ListBox.ItemTemplate>
+                                                        </ListBox>
+                                                    </Grid>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Column="1" Classes="card" Margin="8,0,0,0">
+                    <Grid RowDefinitions="Auto,*">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <PathIcon Data="{StaticResource IconDownload}" Classes="icon primary" />
+                                <TextBlock Text="{Binding TaskHeader}" Classes="section" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Classes="chip">
+                                <TextBlock Text="按加入顺序" Classes="caption" />
+                            </Border>
+                        </Grid>
+
+                        <StackPanel Grid.Row="1"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Center"
+                                    Spacing="8"
+                                    IsVisible="{Binding HasNoTasks}">
+                            <Border Width="52" Height="52" CornerRadius="16" Background="{DynamicResource SurfaceVariantBrush}">
+                                <PathIcon Data="{StaticResource IconDownload}" Classes="icon large" />
+                            </Border>
+                            <TextBlock Text="下载队列为空" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                            <TextBlock Text="解析后选择分集，点击「加入队列」开始下载。"
+                                       Classes="caption"
+                                       HorizontalAlignment="Center"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <ListBox Grid.Row="1"
+                                 Margin="0,12,0,0"
+                                 ItemsSource="{Binding Tasks}"
+                                 IsVisible="{Binding HasTasks}"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Padding="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.Styles>
+                                <Style Selector="ListBoxItem">
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="Margin" Value="0,0,0,8" />
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Focusable" Value="False" />
+                                </Style>
+                                <Style Selector="ListBoxItem:selected">
+                                    <Setter Property="Background" Value="Transparent" />
+                                </Style>
+                            </ListBox.Styles>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DownloadTaskViewModel">
+                                    <Border Classes="subcard" Padding="14">
+                                        <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                <Border Classes="badge"
+                                                        Classes.queued="{Binding IsQueued}"
+                                                        Classes.downloading="{Binding IsDownloading}"
+                                                        Classes.merging="{Binding IsMerging}"
+                                                        Classes.completed="{Binding IsCompleted}"
+                                                        Classes.failed="{Binding IsFailed}"
+                                                        Classes.canceled="{Binding IsCanceled}">
+                                                    <TextBlock Text="{Binding StatusText}" />
+                                                </Border>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding Title}"
+                                                           FontWeight="SemiBold"
+                                                           Margin="8,0"
+                                                           VerticalAlignment="Center"
+                                                           TextWrapping="Wrap"
+                                                           ToolTip.Tip="{Binding Title}" />
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="1">
+                                                    <Button Classes="text compact"
+                                                            Content="取消"
+                                                            Command="{Binding CancelCommand}"
+                                                            IsVisible="{Binding IsActive}" />
+                                                    <Button Classes="text compact"
+                                                            Content="重试"
+                                                            Command="{Binding RetryCommand}"
+                                                            IsVisible="{Binding IsFailed}" />
+                                                    <Button Classes="text compact"
+                                                            Content="打开位置"
+                                                            Command="{Binding OpenFileCommand}"
+                                                            IsVisible="{Binding IsCompleted}" />
                                                 </StackPanel>
-                                                <Button Grid.Column="2"
-                                                        Content="{Binding AddButtonText}"
-                                                        Command="{Binding AddToQueueCommand}"
-                                                        Classes="primary"
-                                                        Padding="14,6"
-                                                        VerticalAlignment="Top" />
                                             </Grid>
 
-                                            <TextBlock Text="{Binding ErrorMessage}" Classes="errorText" IsVisible="{Binding HasError}" />
-                                            <TextBlock Text="{Binding Notice}" Classes="noticeText" IsVisible="{Binding HasNotice}" />
-                                            <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsProbing}" />
+                                            <Grid Grid.Row="1" Margin="0,7,0,0" ColumnDefinitions="Auto,Auto,Auto,*">
+                                                <TextBlock Text="{Binding ModeText}" Classes="caption" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="·"
+                                                           Classes="caption"
+                                                           Margin="6,0"
+                                                           IsVisible="{Binding HasQualityLabel}"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2"
+                                                           Text="{Binding QualityLabel}"
+                                                           Classes="caption"
+                                                           IsVisible="{Binding HasQualityLabel}"
+                                                           Margin="0,0,6,0"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3"
+                                                           Text="{Binding FileName}"
+                                                           Classes="caption"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center"
+                                                           ToolTip.Tip="{Binding FileName}" />
+                                            </Grid>
 
-                                            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowVideoQuality}">
-                                                <TextBlock Text="清晰度" Classes="caption" VerticalAlignment="Center" />
-                                                <ComboBox Width="220" ItemsSource="{Binding VideoQualities}" SelectedItem="{Binding SelectedQuality}">
-                                                    <ComboBox.ItemTemplate>
-                                                        <DataTemplate x:DataType="models:QualityOption">
-                                                            <TextBlock Text="{Binding Label}" />
-                                                        </DataTemplate>
-                                                    </ComboBox.ItemTemplate>
-                                                </ComboBox>
-                                                <TextBlock Text="DASH 档位将自动无损合并" Classes="caption" VerticalAlignment="Center" />
-                                            </StackPanel>
+                                            <Grid Grid.Row="2" Margin="0,7,0,0" ColumnDefinitions="*,Auto,Auto">
+                                                <ProgressBar Value="{Binding ProgressPercent}"
+                                                             Maximum="100"
+                                                             Height="4"
+                                                             IsVisible="{Binding IsActive}" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding ProgressText}"
+                                                           Classes="caption"
+                                                           Margin="10,0,0,0"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2"
+                                                           Text="{Binding SpeedText}"
+                                                           Classes="caption"
+                                                           Margin="8,0,0,0"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
 
-                                            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowAudioQuality}">
-                                                <TextBlock Text="音质" Classes="caption" VerticalAlignment="Center" />
-                                                <ComboBox Width="220" ItemsSource="{Binding AudioQualities}" SelectedItem="{Binding SelectedAudio}">
-                                                    <ComboBox.ItemTemplate>
-                                                        <DataTemplate x:DataType="models:AudioQualityOption">
-                                                            <TextBlock Text="{Binding Label}" />
-                                                        </DataTemplate>
-                                                    </ComboBox.ItemTemplate>
-                                                </ComboBox>
-                                            </StackPanel>
-
-                                            <Border Classes="panel" IsVisible="{Binding ShowEpisodes}">
-                                                <Grid RowDefinitions="Auto,Auto">
-                                                    <Grid ColumnDefinitions="*,Auto">
-                                                        <TextBlock Text="{Binding SelectionSummary}"
-                                                                   FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
-                                                            <Button Classes="text" Content="全选" Command="{Binding SelectAllCommand}" FontSize="12" />
-                                                            <Button Classes="text" Content="反选" Command="{Binding SelectInvertCommand}" FontSize="12" />
-                                                        </StackPanel>
-                                                    </Grid>
-                                                    <ListBox Grid.Row="1" Margin="0,6,0,0" MaxHeight="180" ItemsSource="{Binding Episodes}"
-                                                             Background="Transparent" BorderThickness="0" Padding="0"
-                                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                                                        <ListBox.ItemsPanel>
-                                                            <ItemsPanelTemplate>
-                                                                <VirtualizingStackPanel />
-                                                            </ItemsPanelTemplate>
-                                                        </ListBox.ItemsPanel>
-                                                        <ListBox.Styles>
-                                                            <Style Selector="ListBoxItem">
-                                                                <Setter Property="Height" Value="32" />
-                                                                <Setter Property="Padding" Value="4,0" />
-                                                                <Setter Property="Margin" Value="0" />
-                                                            </Style>
-                                                        </ListBox.Styles>
-                                                        <ListBox.ItemTemplate>
-                                                            <DataTemplate x:DataType="vm:ParsedEpisodeViewModel">
-                                                                <CheckBox Content="{Binding DisplayText}"
-                                                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                                          Height="32"
-                                                                          VerticalContentAlignment="Center"
-                                                                          FontSize="12" />
-                                                            </DataTemplate>
-                                                        </ListBox.ItemTemplate>
-                                                    </ListBox>
-                                                </Grid>
-                                            </Border>
-                                        </StackPanel>
+                                            <TextBlock Grid.Row="3"
+                                                       Text="{Binding ErrorMessage}"
+                                                       Classes="errorText"
+                                                       TextWrapping="NoWrap"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip.Tip="{Binding ErrorMessage}"
+                                                       IsVisible="{Binding IsFailed}"
+                                                       Margin="0,6,0,0" />
+                                        </Grid>
                                     </Border>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Grid>
-            </Border>
-
-            <Border Grid.Column="1" Classes="card" Margin="8,0,0,0">
-                <Grid RowDefinitions="Auto,*">
-                    <TextBlock Text="{Binding TaskHeader}" Classes="section" />
-
-                    <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6"
-                                IsVisible="{Binding HasNoTasks}">
-                        <TextBlock Text="下载队列为空" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                        <TextBlock Text="解析后选择分集，点击「加入队列」开始下载。"
-                                   Classes="caption" HorizontalAlignment="Center" TextWrapping="Wrap" />
-                    </StackPanel>
-
-                    <ListBox Grid.Row="1" Margin="0,12,0,0"
-                             ItemsSource="{Binding Tasks}"
-                             IsVisible="{Binding HasTasks}"
-                             Background="Transparent" BorderThickness="0" Padding="0"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <ListBox.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <VirtualizingStackPanel />
-                            </ItemsPanelTemplate>
-                        </ListBox.ItemsPanel>
-                        <ListBox.Styles>
-                            <Style Selector="ListBoxItem">
-                                <Setter Property="Padding" Value="0" />
-                                <Setter Property="Margin" Value="0,0,0,8" />
-                                <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="Focusable" Value="False" />
-                            </Style>
-                            <Style Selector="ListBoxItem:selected">
-                                <Setter Property="Background" Value="Transparent" />
-                            </Style>
-                        </ListBox.Styles>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:DownloadTaskViewModel">
-                                <Border Classes="subcard" Height="140">
-                                    <Grid RowDefinitions="Auto,Auto,Auto,Auto">
-                                        <Grid ColumnDefinitions="Auto,*,Auto">
-                                            <Border Classes="badge"
-                                                    Classes.queued="{Binding IsQueued}"
-                                                    Classes.downloading="{Binding IsDownloading}"
-                                                    Classes.merging="{Binding IsMerging}"
-                                                    Classes.completed="{Binding IsCompleted}"
-                                                    Classes.failed="{Binding IsFailed}"
-                                                    Classes.canceled="{Binding IsCanceled}">
-                                                <TextBlock Text="{Binding StatusText}" />
-                                            </Border>
-                                            <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold"
-                                                       Margin="8,0" VerticalAlignment="Center"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
-                                                <Button Classes="text" Content="取消" Command="{Binding CancelCommand}"
-                                                        IsVisible="{Binding IsActive}" FontSize="12" />
-                                                <Button Classes="text" Content="重试" Command="{Binding RetryCommand}"
-                                                        IsVisible="{Binding IsFailed}" FontSize="12" />
-                                                <Button Classes="text" Content="打开位置" Command="{Binding OpenFileCommand}"
-                                                        IsVisible="{Binding IsCompleted}" FontSize="12" />
-                                            </StackPanel>
-                                        </Grid>
-
-                                        <Grid Grid.Row="1" Margin="0,6,0,0" ColumnDefinitions="Auto,Auto,Auto,*">
-                                            <TextBlock Text="{Binding ModeText}" Classes="caption" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="1" Text="·" Classes="caption" Margin="6,0"
-                                                       IsVisible="{Binding HasQualityLabel}" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="{Binding QualityLabel}" Classes="caption"
-                                                       IsVisible="{Binding HasQualityLabel}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="3" Text="{Binding FileName}" Classes="caption"
-                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                                       ToolTip.Tip="{Binding FileName}" />
-                                        </Grid>
-
-                                        <Grid Grid.Row="2" Margin="0,8,0,0" ColumnDefinitions="*,Auto,Auto">
-                                            <ProgressBar Value="{Binding ProgressPercent}" Maximum="100" Height="6" IsVisible="{Binding IsActive}" />
-                                            <TextBlock Grid.Column="1" Text="{Binding ProgressText}" Classes="caption" Margin="10,0,0,0" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="{Binding SpeedText}" Classes="caption" Margin="8,0,0,0" VerticalAlignment="Center" />
-                                        </Grid>
-
-                                        <TextBlock Grid.Row="3" Text="{Binding ErrorMessage}" Classes="errorText"
-                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                                   ToolTip.Tip="{Binding ErrorMessage}"
-                                                   IsVisible="{Binding IsFailed}" Margin="0,6,0,0" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Grid>
-            </Border>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
     </Grid>
 </Window>

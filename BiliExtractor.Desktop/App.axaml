@@ -6,24 +6,31 @@
 
     <Application.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://BiliExtractor.Desktop/Styles/Icons.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
-                    <Color x:Key="SystemAccentColor">#1A73E8</Color>
-                    <Color x:Key="SystemAccentColorLight1">#4285F4</Color>
-                    <Color x:Key="SystemAccentColorLight2">#669DF6</Color>
-                    <Color x:Key="SystemAccentColorLight3">#8AB4F8</Color>
-                    <Color x:Key="SystemAccentColorDark1">#1765CC</Color>
-                    <Color x:Key="SystemAccentColorDark2">#185ABC</Color>
-                    <Color x:Key="SystemAccentColorDark3">#174EA6</Color>
+                    <Color x:Key="SystemAccentColor">#0B57D0</Color>
+                    <Color x:Key="SystemAccentColorLight1">#2B6FD8</Color>
+                    <Color x:Key="SystemAccentColorLight2">#6A9EEA</Color>
+                    <Color x:Key="SystemAccentColorLight3">#A8C7FA</Color>
+                    <Color x:Key="SystemAccentColorDark1">#0842A0</Color>
+                    <Color x:Key="SystemAccentColorDark2">#06337A</Color>
+                    <Color x:Key="SystemAccentColorDark3">#042654</Color>
 
                     <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F8F9FA" />
                     <SolidColorBrush x:Key="SurfaceCardBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="SurfaceContainerLowBrush" Color="#F7F8FA" />
+                    <SolidColorBrush x:Key="SurfaceContainerLowBrush" Color="#F1F3F4" />
                     <SolidColorBrush x:Key="SurfaceVariantBrush" Color="#F1F3F4" />
                     <SolidColorBrush x:Key="SurfaceVariantStrongBrush" Color="#E8EAED" />
+                    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#E8F0FE" />
+                    <SolidColorBrush x:Key="SurfacePressedBrush" Color="#D3E3FD" />
 
-                    <SolidColorBrush x:Key="PrimaryBrush" Color="#1A73E8" />
-                    <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#1765CC" />
+                    <SolidColorBrush x:Key="PrimaryBrush" Color="#0B57D0" />
+                    <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#0842A0" />
+                    <SolidColorBrush x:Key="PrimaryPressedBrush" Color="#06337A" />
                     <SolidColorBrush x:Key="OnPrimaryBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="PrimaryContainerBrush" Color="#D3E3FD" />
                     <SolidColorBrush x:Key="PrimaryContainerHoverBrush" Color="#C2D7FA" />
@@ -46,33 +53,37 @@
                     <SolidColorBrush x:Key="DotOnlineBrush" Color="#34A853" />
                     <SolidColorBrush x:Key="DotOfflineBrush" Color="#9AA0A6" />
                     <SolidColorBrush x:Key="SegmentSelectedBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="QrSurfaceBrush" Color="#FFFFFF" />
                 </ResourceDictionary>
 
                 <ResourceDictionary x:Key="Dark">
-                    <Color x:Key="SystemAccentColor">#8AB4F8</Color>
-                    <Color x:Key="SystemAccentColorLight1">#AECBFA</Color>
-                    <Color x:Key="SystemAccentColorLight2">#C6DDFC</Color>
-                    <Color x:Key="SystemAccentColorLight3">#D7E6FD</Color>
-                    <Color x:Key="SystemAccentColorDark1">#669DF6</Color>
-                    <Color x:Key="SystemAccentColorDark2">#4285F4</Color>
-                    <Color x:Key="SystemAccentColorDark3">#1A73E8</Color>
+                    <Color x:Key="SystemAccentColor">#A8C7FA</Color>
+                    <Color x:Key="SystemAccentColorLight1">#C2D7FA</Color>
+                    <Color x:Key="SystemAccentColorLight2">#D3E3FD</Color>
+                    <Color x:Key="SystemAccentColorLight3">#E8F0FE</Color>
+                    <Color x:Key="SystemAccentColorDark1">#8AB4F8</Color>
+                    <Color x:Key="SystemAccentColorDark2">#6A9EEA</Color>
+                    <Color x:Key="SystemAccentColorDark3">#4B87D8</Color>
 
                     <SolidColorBrush x:Key="AppBackgroundBrush" Color="#131314" />
                     <SolidColorBrush x:Key="SurfaceCardBrush" Color="#1E1F22" />
-                    <SolidColorBrush x:Key="SurfaceContainerLowBrush" Color="#24262A" />
+                    <SolidColorBrush x:Key="SurfaceContainerLowBrush" Color="#242528" />
                     <SolidColorBrush x:Key="SurfaceVariantBrush" Color="#2A2C30" />
                     <SolidColorBrush x:Key="SurfaceVariantStrongBrush" Color="#35373B" />
+                    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#2F3A4B" />
+                    <SolidColorBrush x:Key="SurfacePressedBrush" Color="#0842A0" />
 
-                    <SolidColorBrush x:Key="PrimaryBrush" Color="#8AB4F8" />
-                    <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#AECBFA" />
+                    <SolidColorBrush x:Key="PrimaryBrush" Color="#A8C7FA" />
+                    <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#C2D7FA" />
+                    <SolidColorBrush x:Key="PrimaryPressedBrush" Color="#D3E3FD" />
                     <SolidColorBrush x:Key="OnPrimaryBrush" Color="#062E6F" />
                     <SolidColorBrush x:Key="PrimaryContainerBrush" Color="#0842A0" />
                     <SolidColorBrush x:Key="PrimaryContainerHoverBrush" Color="#0B57D0" />
                     <SolidColorBrush x:Key="OnPrimaryContainerBrush" Color="#D3E3FD" />
 
-                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E8EAED" />
+                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E3E3E3" />
                     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#9AA0A6" />
-                    <SolidColorBrush x:Key="OutlineBrush" Color="#5F6368" />
+                    <SolidColorBrush x:Key="OutlineBrush" Color="#444746" />
                     <SolidColorBrush x:Key="OutlineVariantBrush" Color="#3C4043" />
 
                     <SolidColorBrush x:Key="SuccessContainerBrush" Color="#1E3A2B" />
@@ -87,17 +98,21 @@
                     <SolidColorBrush x:Key="DotOnlineBrush" Color="#81C995" />
                     <SolidColorBrush x:Key="DotOfflineBrush" Color="#9AA0A6" />
                     <SolidColorBrush x:Key="SegmentSelectedBrush" Color="#3A3D41" />
+                    <SolidColorBrush x:Key="QrSurfaceBrush" Color="#FFFFFF" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
-            <FontFamily x:Key="AppFontFamily">avares://Avalonia.Fonts.Inter/Assets#Inter, Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC</FontFamily>
+            <FontFamily x:Key="AppFontFamily">avares://Avalonia.Fonts.Inter/Assets#Inter, Microsoft YaHei UI, Noto Sans SC, PingFang SC</FontFamily>
 
-            <CornerRadius x:Key="RadiusControl">12</CornerRadius>
-            <CornerRadius x:Key="RadiusInner">16</CornerRadius>
-            <CornerRadius x:Key="RadiusCard">24</CornerRadius>
+            <CornerRadius x:Key="RadiusSmall">6</CornerRadius>
+            <CornerRadius x:Key="RadiusControl">8</CornerRadius>
+            <CornerRadius x:Key="RadiusInner">12</CornerRadius>
+            <CornerRadius x:Key="RadiusCard">16</CornerRadius>
+            <CornerRadius x:Key="RadiusLarge">24</CornerRadius>
             <CornerRadius x:Key="RadiusPill">999</CornerRadius>
 
             <converters:ThumbnailPathConverter x:Key="ThumbnailPathConverter" />
+            <converters:AccountStatusConverter x:Key="AccountStatusConverter" />
         </ResourceDictionary>
     </Application.Resources>
 
@@ -106,22 +121,36 @@
 
         <Style Selector="Window">
             <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}" />
+            <Setter Property="FontSize" Value="14" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}" />
         </Style>
 
-        <Style Selector="TextBlock.section">
-            <Setter Property="FontSize" Value="18" />
+        <Style Selector="TextBlock.headline">
+            <Setter Property="FontSize" Value="26" />
             <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
 
         <Style Selector="TextBlock.title">
-            <Setter Property="FontSize" Value="22" />
-            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+
+        <Style Selector="TextBlock.section">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
 
         <Style Selector="TextBlock.caption">
             <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+
+        <Style Selector="TextBlock.bodyMuted">
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         </Style>
 
@@ -137,20 +166,52 @@
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 
+        <Style Selector="PathIcon.icon">
+            <Setter Property="Width" Value="20" />
+            <Setter Property="Height" Value="20" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="PathIcon.icon.primary">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
+        </Style>
+
+        <Style Selector="PathIcon.icon.onPrimary">
+            <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
+        </Style>
+
+        <Style Selector="PathIcon.icon.error">
+            <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+        </Style>
+
+        <Style Selector="PathIcon.icon.warning">
+            <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+        </Style>
+
+        <Style Selector="PathIcon.icon.small">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+        </Style>
+
+        <Style Selector="PathIcon.icon.large">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+        </Style>
+
         <Style Selector="Border.card">
             <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusCard}" />
             <Setter Property="Padding" Value="20" />
-            <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
 
         <Style Selector="Border.subcard">
             <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowBrush}" />
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusInner}" />
             <Setter Property="Padding" Value="16" />
-            <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
 
         <Style Selector="Border.panel">
@@ -162,7 +223,7 @@
         <Style Selector="Border.chip">
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}" />
-            <Setter Property="Padding" Value="10,3" />
+            <Setter Property="Padding" Value="9,3" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
@@ -172,9 +233,9 @@
         </Style>
 
         <Style Selector="Border.logo">
-            <Setter Property="Width" Value="40" />
-            <Setter Property="Height" Value="40" />
-            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="CornerRadius" Value="10" />
             <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -193,22 +254,45 @@
 
         <Style Selector="Border.segment">
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
-            <Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
             <Setter Property="Padding" Value="4" />
             <Setter Property="HorizontalAlignment" Value="Center" />
         </Style>
 
         <Style Selector="Border.qrSurface">
-            <Setter Property="Background" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource QrSurfaceBrush}" />
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusInner}" />
             <Setter Property="Padding" Value="12" />
         </Style>
 
+        <Style Selector="Border.errorNotice">
+            <Setter Property="Background" Value="{DynamicResource ErrorContainerBrush}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+
+        <Style Selector="Border.warningNotice">
+            <Setter Property="Background" Value="{DynamicResource WarningContainerBrush}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+
+        <Style Selector="Border.hasBorder">
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
         <Style Selector="Button">
-            <Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
             <Setter Property="Padding" Value="16,8" />
             <Setter Property="MinHeight" Value="38" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+
+        <Style Selector="Button:disabled">
+            <Setter Property="Opacity" Value="0.45" />
         </Style>
 
         <Style Selector="Button.primary">
@@ -219,6 +303,10 @@
 
         <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource PrimaryHoverBrush}" />
+        </Style>
+
+        <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource PrimaryPressedBrush}" />
         </Style>
 
         <Style Selector="Button.primary:disabled">
@@ -235,6 +323,10 @@
             <Setter Property="Background" Value="{DynamicResource PrimaryContainerHoverBrush}" />
         </Style>
 
+        <Style Selector="Button.tonal:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfacePressedBrush}" />
+        </Style>
+
         <Style Selector="Button.text">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
@@ -244,16 +336,63 @@
         </Style>
 
         <Style Selector="Button.text:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+
+        <Style Selector="Button.text:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceVariantStrongBrush}" />
+        </Style>
+
+        <Style Selector="Button.text.danger">
+            <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+        </Style>
+
+        <Style Selector="Button.text.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ErrorContainerBrush}" />
+        </Style>
+
+        <Style Selector="Button.icon">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinWidth" Value="36" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}" />
+        </Style>
+
+        <Style Selector="Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
+        </Style>
+
+        <Style Selector="Button.icon:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceVariantStrongBrush}" />
+        </Style>
+
+        <Style Selector="Button.compact">
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="FontSize" Value="12" />
         </Style>
 
         <Style Selector="Button.pill">
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="14,6" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}" />
+            <Setter Property="Padding" Value="12,6" />
             <Setter Property="MinHeight" Value="36" />
+        </Style>
+
+        <Style Selector="Button.pill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceVariantStrongBrush}" />
+        </Style>
+
+        <Style Selector="Button.pill:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfacePressedBrush}" />
         </Style>
 
         <Style Selector="Button.pill.loggedIn">
@@ -262,21 +401,26 @@
             <Setter Property="BorderBrush" Value="Transparent" />
         </Style>
 
+        <Style Selector="Button.pill.loggedIn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource PrimaryContainerHoverBrush}" />
+        </Style>
+
         <Style Selector="RadioButton.segment">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="16,7" />
-            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="Padding" Value="15,6" />
+            <Setter Property="MinHeight" Value="32" />
             <Setter Property="FontSize" Value="13" />
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border Name="SegmentBackground"
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="999"
+                            CornerRadius="{DynamicResource RadiusSmall}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
@@ -320,13 +464,18 @@
             <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
         </Style>
 
+        <Style Selector="TextBox.search">
+            <Setter Property="Padding" Value="44,12" />
+            <Setter Property="MinHeight" Value="48" />
+        </Style>
+
         <Style Selector="ComboBox">
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
-            <Setter Property="Padding" Value="12,6" />
-            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="MinHeight" Value="38" />
         </Style>
 
         <Style Selector="ComboBox:focus">
@@ -335,7 +484,7 @@
 
         <Style Selector="ComboBoxItem">
             <Setter Property="Padding" Value="12,8" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusSmall}" />
         </Style>
 
         <Style Selector="CheckBox">
@@ -350,7 +499,7 @@
         </Style>
 
         <Style Selector="ListBoxItem">
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
             <Setter Property="Padding" Value="8,4" />
             <Setter Property="Margin" Value="0,1" />
         </Style>
@@ -362,12 +511,12 @@
         <Style Selector="ProgressBar">
             <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantStrongBrush}" />
-            <Setter Property="MinHeight" Value="6" />
+            <Setter Property="MinHeight" Value="4" />
         </Style>
 
         <Style Selector="Border.badge">
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}" />
-            <Setter Property="Padding" Value="10,3" />
+            <Setter Property="Padding" Value="8,3" />
             <Setter Property="Background" Value="{DynamicResource NeutralBadgeBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -376,10 +525,6 @@
             <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource NeutralBadgeTextBrush}" />
-        </Style>
-
-        <Style Selector="Border.badge.queued">
-            <Setter Property="Background" Value="{DynamicResource NeutralBadgeBrush}" />
         </Style>
 
         <Style Selector="Border.badge.downloading">
