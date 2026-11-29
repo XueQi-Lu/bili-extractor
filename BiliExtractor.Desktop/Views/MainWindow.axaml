@@ -117,12 +117,20 @@
                                 <DataTemplate x:DataType="vm:ParsedVideoViewModel">
                                     <Border Classes="subcard" Margin="0,0,0,12">
                                         <StackPanel Spacing="10">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <StackPanel Spacing="2">
+                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                <Border Width="112" Height="64"
+                                                        CornerRadius="12"
+                                                        Background="{DynamicResource SurfaceVariantBrush}"
+                                                        ClipToBounds="True"
+                                                        VerticalAlignment="Top">
+                                                    <Image Source="{Binding CoverThumbnailPath, Converter={StaticResource ThumbnailPathConverter}}"
+                                                           Stretch="UniformToFill" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Spacing="2" Margin="12,0" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                     <TextBlock Text="{Binding InfoText}" Classes="caption" />
                                                 </StackPanel>
-                                                <Button Grid.Column="1"
+                                                <Button Grid.Column="2"
                                                         Content="{Binding AddButtonText}"
                                                         Command="{Binding AddToQueueCommand}"
                                                         Classes="primary"

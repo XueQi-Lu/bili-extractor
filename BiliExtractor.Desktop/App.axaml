@@ -1,5 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="using:BiliExtractor.Desktop.Converters"
              x:Class="BiliExtractor.Desktop.App"
              RequestedThemeVariant="Light">
 
@@ -95,6 +96,8 @@
             <CornerRadius x:Key="RadiusInner">16</CornerRadius>
             <CornerRadius x:Key="RadiusCard">24</CornerRadius>
             <CornerRadius x:Key="RadiusPill">999</CornerRadius>
+
+            <converters:ThumbnailPathConverter x:Key="ThumbnailPathConverter" />
         </ResourceDictionary>
     </Application.Resources>
 

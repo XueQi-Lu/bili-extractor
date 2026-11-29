@@ -11,6 +11,7 @@ namespace BiliExtractor.Desktop.ViewModels;
 public sealed partial class ParsedVideoViewModel : ObservableObject
 {
     private readonly BiliSession _session;
+    private readonly IThumbnailService _thumbnailService;
     private readonly Func<ParsedVideoViewModel, Task> _addToQueue;
     private readonly Dictionary<long, PlaybackInfo> _playbackCache = new();
     private bool _suppressSelectionNotifications;
@@ -19,9 +20,11 @@ public sealed partial class ParsedVideoViewModel : ObservableObject
         BiliSession session,
         BiliLink link,
         VideoMetadata metadata,
+        IThumbnailService thumbnailService,
         Func<ParsedVideoViewModel, Task> addToQueue)
     {
         _session = session;
+        _thumbnailService = thumbnailService;
         _addToQueue = addToQueue;
         Link = link;
         Metadata = metadata;
@@ -67,6 +70,30 @@ public sealed partial class ParsedVideoViewModel : ObservableObject
 
     [ObservableProperty]
     private string? _notice;
+
+    [ObservableProperty]
+    private string? _coverThumbnailPath;
+
+    public async Task LoadCoverThumbnailAsync(CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(Metadata.CoverUrl))
+        {
+            return;
+        }
+
+        try
+        {
+            CoverThumbnailPath = await _thumbnailService.GetThumbnailAsync(
+                Metadata.CoverUrl,
+                160,
+                90,
+                cancellationToken);
+        }
+        catch (Exception)
+        {
+            // 缩略图失败不影响解析结果
+        }
+    }
 
     public string Title => string.IsNullOrWhiteSpace(Metadata.Title) ? "未命名视频" : Metadata.Title;
 

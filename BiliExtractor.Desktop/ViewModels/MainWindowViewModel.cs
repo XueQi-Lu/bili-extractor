@@ -17,6 +17,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly DownloadEngine _engine;
     private readonly SettingsService _settingsService;
     private readonly AppSettings _settings;
+    private readonly IThumbnailService _thumbnailService;
     private readonly Dictionary<string, DownloadTaskViewModel> _taskMap = new(StringComparer.Ordinal);
     private bool _disposed;
 
@@ -24,12 +25,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         BiliSession session,
         DownloadEngine engine,
         SettingsService settingsService,
-        AppSettings settings)
+        AppSettings settings,
+        IThumbnailService thumbnailService)
     {
         _session = session;
         _engine = engine;
         _settingsService = settingsService;
         _settings = settings;
+        _thumbnailService = thumbnailService;
 
         _downloadDirectory = settings.DownloadDirectory;
         _selectedMode = settings.Mode;
@@ -257,12 +260,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     }
 
                     var metadata = await _session.Api.ResolveAsync(link);
-                    var item = new ParsedVideoViewModel(_session, link, metadata, AddToQueueAsync)
+                    var item = new ParsedVideoViewModel(_session, link, metadata, _thumbnailService, AddToQueueAsync)
                     {
                         Mode = SelectedMode,
                     };
 
                     ParsedItems.Add(item);
+                    _ = item.LoadCoverThumbnailAsync();
 
                     if (SelectedMode != ExtractMode.Cover)
                     {

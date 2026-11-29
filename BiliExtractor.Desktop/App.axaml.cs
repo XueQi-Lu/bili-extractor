@@ -31,8 +31,14 @@ public partial class App : Application
             {
                 DownloadDirectory = settings.DownloadDirectory,
             });
+            var thumbnailService = new ThumbnailService();
 
-            _mainViewModel = new MainWindowViewModel(session, engine, settingsService, settings);
+            _mainViewModel = new MainWindowViewModel(
+                session,
+                engine,
+                settingsService,
+                settings,
+                thumbnailService);
             var window = new MainWindow(_mainViewModel, settings);
             desktop.MainWindow = window;
 
