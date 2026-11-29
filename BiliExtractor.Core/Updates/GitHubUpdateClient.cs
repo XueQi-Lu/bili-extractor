@@ -25,7 +25,8 @@ public sealed class GitHubUpdateClient : IDisposable
 
         if (httpClient is null)
         {
-            _http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            var handler = new HttpClientHandler { AllowAutoRedirect = false };
+            _http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(10) };
             _ownsHttpClient = true;
         }
         else
@@ -61,7 +62,9 @@ public sealed class GitHubUpdateClient : IDisposable
             var shaAsset = release.Assets.FirstOrDefault(asset =>
                 string.Equals(asset.Name, ShaAssetsName, StringComparison.Ordinal));
 
-            if (zipAsset is null || shaAsset is null)
+            if (zipAsset is null || shaAsset is null
+                || !IsAllowedAssetUri(zipAsset.DownloadUrl)
+                || !IsAllowedAssetUri(shaAsset.DownloadUrl))
             {
                 continue;
             }
@@ -117,6 +120,22 @@ public sealed class GitHubUpdateClient : IDisposable
             TryDelete(zipPath);
             throw;
         }
+    }
+
+    public static bool IsAllowedAssetUri(Uri uri)
+    {
+        if (!uri.IsAbsoluteUri
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || uri.Port != 443
+            || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return false;
+        }
+
+        var host = uri.Host;
+        return string.Equals(host, "github.com", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
     }
 
     public static string? ParseSha256Sums(string content, string fileName)
@@ -255,11 +274,17 @@ public sealed class GitHubUpdateClient : IDisposable
         HttpResponseMessage response;
         try
         {
-            response = await _http
-                .GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            response = await SendAssetAsync(
+                    asset.DownloadUrl,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (UpdateException)
         {
             throw;
         }
@@ -324,8 +349,10 @@ public sealed class GitHubUpdateClient : IDisposable
     {
         try
         {
-            using var response = await _http
-                .GetAsync(asset.DownloadUrl, cancellationToken)
+            using var response = await SendAssetAsync(
+                    asset.DownloadUrl,
+                    HttpCompletionOption.ResponseContentRead,
+                    cancellationToken)
                 .ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
@@ -347,6 +374,77 @@ public sealed class GitHubUpdateClient : IDisposable
             throw new UpdateException("下载校验文件失败，请检查网络后重试。", ex);
         }
     }
+
+    private async Task<HttpResponseMessage> SendAssetAsync(
+        Uri initialUri,
+        HttpCompletionOption completionOption,
+        CancellationToken cancellationToken)
+    {
+        var current = initialUri;
+
+        for (var redirectCount = 0; redirectCount <= 5; redirectCount++)
+        {
+            if (!IsAllowedAssetUri(current))
+            {
+                throw new UpdateException("更新下载地址不是受信任的 HTTPS GitHub 地址。");
+            }
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, current);
+            request.Headers.TryAddWithoutValidation("User-Agent", "BiliExtractor-Native");
+            var response = await _http
+                .SendAsync(request, completionOption, cancellationToken)
+                .ConfigureAwait(false);
+
+            var finalUri = response.RequestMessage?.RequestUri;
+            if (finalUri is not null
+                && !string.Equals(finalUri.AbsoluteUri, current.AbsoluteUri, StringComparison.Ordinal)
+                && !IsAllowedAssetUri(finalUri))
+            {
+                response.Dispose();
+                throw new UpdateException("更新下载重定向到了不受信任的地址。");
+            }
+
+            if (!IsRedirect(response.StatusCode))
+            {
+                return response;
+            }
+
+            using (response)
+            {
+                var location = response.Headers.Location;
+                if (location is null)
+                {
+                    throw new UpdateException("更新下载返回了缺少地址的重定向。");
+                }
+
+                Uri next;
+                try
+                {
+                    next = location.IsAbsoluteUri ? location : new Uri(current, location);
+                }
+                catch (UriFormatException ex)
+                {
+                    throw new UpdateException("更新下载重定向地址格式无效。", ex);
+                }
+
+                if (!IsAllowedAssetUri(next))
+                {
+                    throw new UpdateException("更新下载重定向到了不受信任的地址。");
+                }
+
+                current = next;
+            }
+        }
+
+        throw new UpdateException("更新下载重定向次数过多。");
+    }
+
+    private static bool IsRedirect(HttpStatusCode statusCode)
+        => statusCode is HttpStatusCode.MovedPermanently
+            or HttpStatusCode.Found
+            or HttpStatusCode.SeeOther
+            or HttpStatusCode.TemporaryRedirect
+            or HttpStatusCode.PermanentRedirect;
 
     private static async Task<string> ComputeSha256Async(
         string path,

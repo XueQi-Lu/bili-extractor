@@ -17,6 +17,17 @@ public sealed record UpdateInstallResult(
     string Message,
     string? BackupDirectory);
 
+internal sealed record UpdatePackageLimits(
+    long MaxZipBytes,
+    long MaxExtractedBytes,
+    int MaxEntries)
+{
+    public static readonly UpdatePackageLimits Default = new(
+        MaxZipBytes: 1024L * 1024 * 1024,
+        MaxExtractedBytes: 2L * 1024 * 1024 * 1024,
+        MaxEntries: 5000);
+}
+
 public static class UpdateInstaller
 {
     private static readonly string[] RequiredFiles =
@@ -42,13 +53,19 @@ public static class UpdateInstaller
     public static UpdateInstallResult Install(
         UpdateInstallRequest request,
         Action<string>? log = null)
-        => Install(request, log, (source, destination) => File.Copy(source, destination, overwrite: true));
+        => Install(
+            request,
+            log,
+            (source, destination) => File.Copy(source, destination, overwrite: true),
+            UpdatePackageLimits.Default);
 
     internal static UpdateInstallResult Install(
         UpdateInstallRequest request,
         Action<string>? log,
-        Action<string, string> copyFile)
+        Action<string, string> copyFile,
+        UpdatePackageLimits? limits = null)
     {
+        limits ??= UpdatePackageLimits.Default;
         ArgumentNullException.ThrowIfNull(request);
         if (!File.Exists(request.ZipPath))
         {
@@ -60,9 +77,20 @@ public static class UpdateInstaller
             return new UpdateInstallResult(false, false, "目标程序目录不存在。", null);
         }
 
+        if (new FileInfo(request.ZipPath).Length > limits.MaxZipBytes)
+        {
+            return new UpdateInstallResult(false, false, "更新包体积超过允许上限，未修改任何文件。", null);
+        }
+
         if (!VerifyPackageHash(request.ZipPath, request.ExpectedSha256))
         {
             return new UpdateInstallResult(false, false, "更新包 SHA256 校验失败，未修改任何文件。", null);
+        }
+
+        var archiveError = ValidateArchive(request.ZipPath, limits);
+        if (archiveError is not null)
+        {
+            return new UpdateInstallResult(false, false, archiveError, null);
         }
 
         var target = Path.GetFullPath(request.TargetDirectory)
@@ -247,6 +275,81 @@ public static class UpdateInstaller
             log?.Invoke($"恢复旧版本失败：{ex.Message}");
             return false;
         }
+    }
+
+    private static string? ValidateArchive(string zipPath, UpdatePackageLimits limits)
+    {
+        try
+        {
+            using var archive = ZipFile.OpenRead(zipPath);
+            var count = 0;
+            var totalBytes = 0L;
+
+            foreach (var entry in archive.Entries)
+            {
+                count++;
+                if (count > limits.MaxEntries)
+                {
+                    return "更新包文件数量超过允许上限，未修改任何文件。";
+                }
+
+                if (!IsSafeEntryName(entry.FullName))
+                {
+                    return $"更新包包含不安全的路径：{entry.FullName}";
+                }
+
+                totalBytes = checked(totalBytes + entry.Length);
+                if (totalBytes > limits.MaxExtractedBytes)
+                {
+                    return "更新包解压后体积超过允许上限，未修改任何文件。";
+                }
+            }
+
+            return null;
+        }
+        catch (OverflowException)
+        {
+            return "更新包解压后体积超过允许上限，未修改任何文件。";
+        }
+        catch (InvalidDataException)
+        {
+            return "更新包不是有效的 ZIP 文件，未修改任何文件。";
+        }
+        catch (IOException)
+        {
+            return "无法读取更新包，未修改任何文件。";
+        }
+    }
+
+    private static bool IsSafeEntryName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+
+        var normalized = name.Replace('\\', '/');
+        if (normalized.StartsWith("/", StringComparison.Ordinal)
+            || normalized.Contains(':', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        foreach (var segment in normalized.Split('/'))
+        {
+            if (segment.Length == 0)
+            {
+                continue;
+            }
+
+            var trimmed = segment.TrimEnd(' ', '.');
+            if (trimmed.Length == 0 || trimmed.Equals("..", StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static string ResolvePackageRoot(string staging)

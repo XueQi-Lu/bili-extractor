@@ -19,22 +19,22 @@ public class UpdateClientTests
           {
             "tag_name": "native-v1.2.0-rc.1", "draft": false, "prerelease": true,
             "assets": [
-              { "name": "bili-extractor-native-1.2.0-rc.1-win-x64.zip", "browser_download_url": "https://example.test/rc.zip", "size": 1 },
-              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://example.test/rc.sha", "size": 1 }
+              { "name": "bili-extractor-native-1.2.0-rc.1-win-x64.zip", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.2.0-rc.1/rc.zip", "size": 1 },
+              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.2.0-rc.1/rc.sha", "size": 1 }
             ]
           },
           {
             "tag_name": "native-v1.3.0", "draft": true, "prerelease": false,
             "assets": [
-              { "name": "bili-extractor-native-1.3.0-win-x64.zip", "browser_download_url": "https://example.test/draft.zip", "size": 1 },
-              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://example.test/draft.sha", "size": 1 }
+              { "name": "bili-extractor-native-1.3.0-win-x64.zip", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.3.0/draft.zip", "size": 1 },
+              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.3.0/draft.sha", "size": 1 }
             ]
           },
           {
             "tag_name": "native-v1.1.0", "draft": false, "prerelease": false, "name": "正式版", "body": "更新说明",
             "assets": [
-              { "name": "bili-extractor-native-1.1.0-win-x64.zip", "browser_download_url": "https://example.test/zip", "size": 10 },
-              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://example.test/sha", "size": 10 }
+              { "name": "bili-extractor-native-1.1.0-win-x64.zip", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.1.0/zip", "size": 10 },
+              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.1.0/sha", "size": 10 }
             ]
           },
           {
@@ -64,8 +64,8 @@ public class UpdateClientTests
           {
             "tag_name": "native-v1.0.0", "draft": false, "prerelease": false,
             "assets": [
-              { "name": "bili-extractor-native-1.0.0-win-x64.zip", "browser_download_url": "https://example.test/zip", "size": 10 },
-              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://example.test/sha", "size": 10 }
+              { "name": "bili-extractor-native-1.0.0-win-x64.zip", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.1.0/zip", "size": 10 },
+              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.1.0/sha", "size": 10 }
             ]
           }
         ]
@@ -240,6 +240,93 @@ public class UpdateClientTests
         }
     }
 
+    [Fact]
+    public async Task CheckForUpdate_RejectsNonHttpsAsset()
+    {
+        var json = """
+        [
+          {
+            "tag_name": "native-v1.1.0", "draft": false, "prerelease": false,
+            "assets": [
+              { "name": "bili-extractor-native-1.1.0-win-x64.zip", "browser_download_url": "http://github.com/a.zip", "size": 1 },
+              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/a.sha", "size": 1 }
+            ]
+          }
+        ]
+        """;
+        using var http = new HttpClient(new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json(json)));
+        using var client = new GitHubUpdateClient(http);
+
+        Assert.Null(await client.CheckForUpdateAsync(new Version(1, 0, 0)));
+    }
+
+    [Fact]
+    public async Task CheckForUpdate_RejectsUnexpectedAssetHost()
+    {
+        var json = """
+        [
+          {
+            "tag_name": "native-v1.1.0", "draft": false, "prerelease": false,
+            "assets": [
+              { "name": "bili-extractor-native-1.1.0-win-x64.zip", "browser_download_url": "https://evil.example/a.zip", "size": 1 },
+              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://evil.example/a.sha", "size": 1 }
+            ]
+          }
+        ]
+        """;
+        using var http = new HttpClient(new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json(json)));
+        using var client = new GitHubUpdateClient(http);
+
+        Assert.Null(await client.CheckForUpdateAsync(new Version(1, 0, 0)));
+    }
+
+    [Fact]
+    public async Task Download_RejectsUnexpectedRedirect()
+    {
+        using var http = new HttpClient(new StubHttpMessageHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.Redirect);
+            response.Headers.Location = new Uri("https://evil.example/package.zip");
+            return response;
+        }));
+        using var client = new GitHubUpdateClient(http);
+        var directory = NewTempDirectory();
+
+        try
+        {
+            await Assert.ThrowsAsync<UpdateException>(() =>
+                client.DownloadAsync(NewRelease(), directory));
+            Assert.Empty(Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task Download_RejectsNonHttpsInitialUri()
+    {
+        var release = NewRelease() with
+        {
+            Zip = new UpdateAsset(ZipName, new Uri("http://github.com/package.zip"), 0),
+        };
+        using var http = new HttpClient(new StubHttpMessageHandler(_ =>
+            throw new InvalidOperationException("should not request")));
+        using var client = new GitHubUpdateClient(http);
+        var directory = NewTempDirectory();
+
+        try
+        {
+            await Assert.ThrowsAsync<UpdateException>(() =>
+                client.DownloadAsync(release, directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     [Theory]
     [InlineData("native-v1.2.3", true, 1, 2, 3)]
     [InlineData("native-v1.2.3-rc.1", false, 0, 0, 0)]
@@ -274,8 +361,8 @@ public class UpdateClientTests
         "native-v1.1.0",
         "更新",
         "说明",
-        new UpdateAsset(ZipName, new Uri("https://example.test/zip"), 0),
-        new UpdateAsset(ShaName, new Uri("https://example.test/sha"), 0));
+        new UpdateAsset(ZipName, new Uri("https://github.com/ailciat/bili-extractor/releases/download/native-v1.1.0/zip"), 0),
+        new UpdateAsset(ShaName, new Uri("https://github.com/ailciat/bili-extractor/releases/download/native-v1.1.0/sha"), 0));
 
     private static string NewTempDirectory()
     {

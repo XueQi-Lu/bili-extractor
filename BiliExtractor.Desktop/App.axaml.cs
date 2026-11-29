@@ -41,6 +41,7 @@ public partial class App : Application
                 settings,
                 thumbnailService);
             var window = new MainWindow(_mainViewModel, settings);
+            window.Opened += (_, _) => UpdateHealthSignal.NotifyFromEnvironment();
             desktop.MainWindow = window;
 
             desktop.Exit += (_, _) =>

@@ -163,6 +163,112 @@ public class UpdateInstallerTests
         }
     }
 
+    [Fact]
+    public void Install_PathTraversalEntry_IsRejectedBeforeReplacement()
+    {
+        var root = NewTempDirectory();
+        try
+        {
+            var target = Path.Combine(root, "app");
+            Directory.CreateDirectory(target);
+            WriteFile(target, "BiliExtractor.Desktop.exe", "old");
+            var zip = Path.Combine(root, "traversal.zip");
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                WriteEntry(archive, "BiliExtractor.Desktop.exe", "new");
+                WriteEntry(archive, "BiliExtractor.Desktop.dll", "new");
+                WriteEntry(archive, "tools/ffmpeg/win-x64/ffmpeg.exe", "new");
+                WriteEntry(archive, "updater/BiliExtractor.Updater.exe", "new");
+                WriteEntry(archive, "../escape.txt", "escape");
+            }
+
+            var result = UpdateInstaller.Install(new UpdateInstallRequest(
+                zip,
+                HashFile(zip),
+                target,
+                Path.Combine(root, "backup")));
+
+            Assert.False(result.Success);
+            Assert.Equal("old", File.ReadAllText(Path.Combine(target, "BiliExtractor.Desktop.exe")));
+            Assert.False(File.Exists(Path.Combine(root, "escape.txt")));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("/absolute.txt")]
+    [InlineData("..\\backslash.txt")]
+    public void Install_UnsafeEntryPaths_AreRejectedBeforeReplacement(string unsafeEntry)
+    {
+        var root = NewTempDirectory();
+        try
+        {
+            var target = Path.Combine(root, "app");
+            Directory.CreateDirectory(target);
+            WriteFile(target, "BiliExtractor.Desktop.exe", "old");
+            var zip = Path.Combine(root, "unsafe.zip");
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                WriteEntry(archive, "BiliExtractor.Desktop.exe", "new");
+                WriteEntry(archive, "BiliExtractor.Desktop.dll", "new");
+                WriteEntry(archive, "tools/ffmpeg/win-x64/ffmpeg.exe", "new");
+                WriteEntry(archive, "updater/BiliExtractor.Updater.exe", "new");
+                WriteEntry(archive, unsafeEntry, "escape");
+            }
+
+            var result = UpdateInstaller.Install(new UpdateInstallRequest(
+                zip,
+                HashFile(zip),
+                target,
+                Path.Combine(root, "backup")));
+
+            Assert.False(result.Success);
+            Assert.Equal("old", File.ReadAllText(Path.Combine(target, "BiliExtractor.Desktop.exe")));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void Install_ExtractedSizeLimit_IsRejectedBeforeReplacement()
+    {
+        var root = NewTempDirectory();
+        try
+        {
+            var target = Path.Combine(root, "app");
+            Directory.CreateDirectory(target);
+            WriteFile(target, "BiliExtractor.Desktop.exe", "old");
+            var zip = CreateZip(root, new string('x', 1024));
+            var limits = new UpdatePackageLimits(
+                MaxZipBytes: 1024 * 1024,
+                MaxExtractedBytes: 100,
+                MaxEntries: 100);
+
+            var result = UpdateInstaller.Install(
+                new UpdateInstallRequest(
+                    zip,
+                    HashFile(zip),
+                    target,
+                    Path.Combine(root, "backup")),
+                null,
+                (source, destination) => File.Copy(source, destination, overwrite: true),
+                limits);
+
+            Assert.False(result.Success);
+            Assert.Contains("体积", result.Message);
+            Assert.Equal("old", File.ReadAllText(Path.Combine(target, "BiliExtractor.Desktop.exe")));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     private static string CreateZip(string directory, string prefix, params string[] extraFiles)
     {
         var zipPath = Path.Combine(directory, "package-" + Guid.NewGuid().ToString("N") + ".zip");
@@ -182,6 +288,14 @@ public class UpdateInstallerTests
     {
         using var stream = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
+    private static void WriteEntry(ZipArchive archive, string name, string content)
+    {
+        var entry = archive.CreateEntry(name, CompressionLevel.NoCompression);
+        using var stream = entry.Open();
+        var bytes = Encoding.UTF8.GetBytes(content);
+        stream.Write(bytes);
     }
 
     private static void WriteFile(string root, string relative, string content)
