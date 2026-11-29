@@ -115,8 +115,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    public bool IsLoggedOut => !IsLoggedIn;
-
     public bool IsLightTheme
     {
         get => _settings.Theme == AppTheme.Light;
@@ -141,8 +139,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    public string ThemeButtonText => IsDarkTheme ? "浅色模式" : "深色模式";
-
     public int ParsedItemCount => ParsedItems.Count;
 
     public bool HasParsedItems => ParsedItems.Count > 0;
@@ -158,8 +154,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string ParsedSelectionSummary => $"已选 {ParsedSelectedEpisodeCount}/{ParsedTotalEpisodeCount} 集";
 
     public int TaskCount => Tasks.Count;
-
-    public bool HasTasks => Tasks.Count > 0;
 
     public int ActiveTaskCount => Tasks.Count(task => task.IsActive);
 
@@ -184,8 +178,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string TaskHeader => $"下载队列 · {Tasks.Count} 个任务";
 
     public string TaskStatsText => $"共 {TaskCount} · 进行中 {ActiveTaskCount} · 已完成 {CompletedTaskCount} · 失败 {FailedTaskCount} · 已取消 {CanceledTaskCount}";
-
-    public bool HasNoTasks => Tasks.Count == 0;
 
     public bool HasVisibleTasks => VisibleTasks.Count > 0;
 
@@ -383,7 +375,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(IsLightTheme));
         OnPropertyChanged(nameof(IsDarkTheme));
-        OnPropertyChanged(nameof(ThemeButtonText));
     }
 
     [RelayCommand]
@@ -887,9 +878,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void RefreshQueueSummary()
     {
         OnPropertyChanged(nameof(TaskCount));
-        OnPropertyChanged(nameof(HasTasks));
         OnPropertyChanged(nameof(TaskHeader));
-        OnPropertyChanged(nameof(HasNoTasks));
         OnPropertyChanged(nameof(ActiveTaskCount));
         OnPropertyChanged(nameof(CompletedTaskCount));
         OnPropertyChanged(nameof(FailedTaskCount));
@@ -974,8 +963,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settings.DownloadDirectory = value;
         _settingsService.Save(_settings);
     }
-
-    partial void OnIsLoggedInChanged(bool value) => OnPropertyChanged(nameof(IsLoggedOut));
 
     public void Dispose()
     {

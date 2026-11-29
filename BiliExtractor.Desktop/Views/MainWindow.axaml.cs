@@ -80,12 +80,14 @@ public partial class MainWindow : Window
 
         if (_queueExpanded)
         {
+            WorkspaceGrid.RowDefinitions[3].MinHeight = 190;
             WorkspaceGrid.RowDefinitions[3].Height = new GridLength(0.5, GridUnitType.Star);
             QueueSplitter.IsVisible = true;
             QueueBody.IsVisible = true;
         }
         else
         {
+            WorkspaceGrid.RowDefinitions[3].MinHeight = 0;
             WorkspaceGrid.RowDefinitions[3].Height = GridLength.Auto;
             QueueSplitter.IsVisible = false;
             QueueBody.IsVisible = false;
