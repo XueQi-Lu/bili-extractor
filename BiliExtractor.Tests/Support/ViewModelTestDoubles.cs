@@ -1,0 +1,71 @@
+using BiliExtractor.Core.Models;
+using BiliExtractor.Core.Security;
+using BiliExtractor.Core.Services;
+
+namespace BiliExtractor.Tests.Support;
+
+internal sealed class StubBiliApiClient : IBiliApiClient
+{
+    public BiliCredential? Credential { get; private set; }
+
+    public bool IsLoggedIn => Credential?.HasSession == true;
+
+    public BiliUser? CurrentUser { get; set; }
+
+    public Func<BiliLink, CancellationToken, Task<VideoMetadata>>? ResolveHandler { get; set; }
+
+    public void SetCredential(BiliCredential? credential) => Credential = credential;
+
+    public Task<VideoMetadata> ResolveAsync(BiliLink link, CancellationToken cancellationToken = default)
+        => ResolveHandler?.Invoke(link, cancellationToken)
+            ?? throw new InvalidOperationException("未配置 ResolveHandler。");
+
+    public Task<BiliUser?> GetCurrentUserAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult(CurrentUser);
+
+    public Task<PlaybackInfo> ProbePlaybackAsync(BiliLink link, EpisodeItem episode, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<string> GetMergedVideoUrlAsync(BiliLink link, EpisodeItem episode, int qualityId, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<LoginQrSession> CreateLoginQrAsync(CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<LoginPollResult> PollLoginAsync(string qrCodeKey, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+}
+
+internal sealed class InMemoryCredentialStore : ICredentialStore
+{
+    public BiliCredential? Credential { get; set; }
+
+    public string? ActiveBackend => "test";
+
+    public string? LastError => null;
+
+    public Task<BiliCredential?> LoadAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult(Credential);
+
+    public Task SaveAsync(BiliCredential credential, CancellationToken cancellationToken = default)
+    {
+        Credential = credential;
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteAsync(CancellationToken cancellationToken = default)
+    {
+        Credential = null;
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed class StubThumbnailService : IThumbnailService
+{
+    public Task<string> GetThumbnailAsync(
+        string url,
+        int targetWidth,
+        int targetHeight,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult(string.Empty);
+}

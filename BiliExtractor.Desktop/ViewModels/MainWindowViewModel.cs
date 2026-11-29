@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Collections.Specialized;
 using System.ComponentModel;
 using BiliExtractor.Core.Downloading;
 using BiliExtractor.Core.Models;
@@ -19,6 +18,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly SettingsService _settingsService;
     private readonly AppSettings _settings;
     private readonly IThumbnailService _thumbnailService;
+    private readonly CancellationTokenSource _lifetime = new();
     private bool _disposed;
 
     public MainWindowViewModel(
@@ -42,14 +42,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             message => StatusMessage = message,
             OpenTaskFile,
             OpenTaskDirectory);
-        Queue.PropertyChanged += OnQueuePropertyChanged;
+        Parsing = new VideoParsingViewModel(
+            session,
+            thumbnailService,
+            AddToQueueAsync,
+            message => StatusMessage = message);
+        Account = new AccountSessionViewModel(
+            session,
+            ShowLoginAsync,
+            () => Parsing.RefreshQualitiesAsync(),
+            message => StatusMessage = message);
 
-        ParsedItems.CollectionChanged += OnParsedItemsChanged;
+        Queue.PropertyChanged += OnQueuePropertyChanged;
+        Parsing.PropertyChanged += OnParsingPropertyChanged;
+        Account.PropertyChanged += OnAccountPropertyChanged;
     }
 
     public DownloadQueueViewModel Queue { get; }
 
-    public ObservableCollection<ParsedVideoViewModel> ParsedItems { get; } = new();
+    public VideoParsingViewModel Parsing { get; }
+
+    public AccountSessionViewModel Account { get; }
+
+    public ObservableCollection<ParsedVideoViewModel> ParsedItems => Parsing.ParsedItems;
 
     public ObservableCollection<DownloadTaskViewModel> Tasks => Queue.Tasks;
 
@@ -70,12 +85,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private string _statusMessage = "粘贴 B 站链接，选择模式后点击「解析链接」。";
-
-    [ObservableProperty]
-    private string _loginStatusText = "游客模式";
-
-    [ObservableProperty]
-    private bool _isLoggedIn;
 
     [ObservableProperty]
     private bool _isBusy;
@@ -140,19 +149,37 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    public int ParsedItemCount => ParsedItems.Count;
+    public int ParsedItemCount => Parsing.ParsedItemCount;
 
-    public bool HasParsedItems => ParsedItems.Count > 0;
+    public bool HasParsedItems => Parsing.HasParsedItems;
 
-    public bool HasMultipleParsedItems => ParsedItems.Count > 1;
+    public bool HasMultipleParsedItems => Parsing.HasMultipleParsedItems;
 
-    public bool HasParsedBatchActions => ParsedTotalEpisodeCount > 1;
+    public bool HasParsedBatchActions => Parsing.HasParsedBatchActions;
 
-    public int ParsedSelectedEpisodeCount => ParsedItems.Sum(item => item.SelectedCount);
+    public int ParsedSelectedEpisodeCount => Parsing.ParsedSelectedEpisodeCount;
 
-    public int ParsedTotalEpisodeCount => ParsedItems.Sum(item => item.Episodes.Count);
+    public int ParsedTotalEpisodeCount => Parsing.ParsedTotalEpisodeCount;
 
-    public string ParsedSelectionSummary => $"已选 {ParsedSelectedEpisodeCount}/{ParsedTotalEpisodeCount} 集";
+    public string ParsedSelectionSummary => Parsing.ParsedSelectionSummary;
+
+    public string ParsedHeader => Parsing.ParsedHeader;
+
+    public bool HasNoParsedItems => Parsing.HasNoParsedItems;
+
+    public IRelayCommand SelectAllParsedCommand => Parsing.SelectAllParsedCommand;
+
+    public IRelayCommand SelectNoneParsedCommand => Parsing.SelectNoneParsedCommand;
+
+    public IRelayCommand SelectInvertParsedCommand => Parsing.SelectInvertParsedCommand;
+
+    public bool IsLoggedIn => Account.IsLoggedIn;
+
+    public string LoginStatusText => Account.LoginStatusText;
+
+    public IAsyncRelayCommand LoginCommand => Account.LoginCommand;
+
+    public IAsyncRelayCommand LogoutCommand => Account.LogoutCommand;
 
     public int TaskCount => Queue.TaskCount;
 
@@ -171,10 +198,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool HasFailedTasks => Queue.HasFailedTasks;
 
     public bool HasCanceledTasks => Queue.HasCanceledTasks;
-
-    public string ParsedHeader => $"解析结果 · {ParsedItems.Count} 条";
-
-    public bool HasNoParsedItems => ParsedItems.Count == 0;
 
     public string TaskHeader => Queue.TaskHeader;
 
@@ -228,59 +251,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public void AttachWindowService(IDesktopWindowService windowService) => WindowService = windowService;
 
-    [RelayCommand]
-    private void SelectAllParsed()
-        => ApplyParsedSelection(item => item.SelectAllEpisodes());
-
-    [RelayCommand]
-    private void SelectNoneParsed()
-        => ApplyParsedSelection(item => item.SelectNoneEpisodes());
-
-    [RelayCommand]
-    private void SelectInvertParsed()
-        => ApplyParsedSelection(item => item.SelectInvertEpisodes());
-
-    private void ApplyParsedSelection(Action<ParsedVideoViewModel> action)
-    {
-        foreach (var item in ParsedItems)
-        {
-            action(item);
-        }
-
-        NotifyParsedSelectionChanged();
-    }
-
-    private void NotifyParsedSelectionChanged()
-    {
-        OnPropertyChanged(nameof(ParsedSelectedEpisodeCount));
-        OnPropertyChanged(nameof(ParsedTotalEpisodeCount));
-        OnPropertyChanged(nameof(ParsedSelectionSummary));
-    }
-
-    public async Task InitializeAsync()
-    {
-        try
-        {
-            if (!await _session.RestoreAsync())
-            {
-                return;
-            }
-
-            var user = await _session.GetCurrentUserAsync();
-            if (user is null)
-            {
-                await _session.LogoutAsync();
-                return;
-            }
-
-            IsLoggedIn = true;
-            LoginStatusText = $"已登录 · {user.Name}";
-        }
-        catch (BiliException ex)
-        {
-            StatusMessage = ex.Message;
-        }
-    }
+    public Task InitializeAsync() => Account.InitializeAsync();
 
     [RelayCommand]
     private void ToggleTheme()
@@ -315,70 +286,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task ParseAsync()
     {
-        if (IsBusy)
+        if (IsBusy || _disposed)
         {
-            return;
-        }
-
-        var lines = LinkInputNormalizer.Normalize(InputText, out var truncated);
-        if (lines.Count == 0)
-        {
-            StatusMessage = "请输入至少一条 B 站链接。";
             return;
         }
 
         IsBusy = true;
-        ReleaseParsedThumbnails(ParsedItems);
-        UnsubscribeParsedItems(ParsedItems);
-        ParsedItems.Clear();
-
-        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var succeeded = 0;
-        var failed = 0;
-        string? firstError = null;
 
         try
         {
-            for (var index = 0; index < lines.Count; index++)
-            {
-                StatusMessage = $"正在解析 {index + 1}/{lines.Count} …";
-
-                try
-                {
-                    var link = await _session.ParseLinkAsync(lines[index]);
-                    if (!keys.Add(LinkKey(link)))
-                    {
-                        continue;
-                    }
-
-                    var metadata = await _session.Api.ResolveAsync(link);
-                    var item = new ParsedVideoViewModel(_session, link, metadata, _thumbnailService, AddToQueueAsync)
-                    {
-                        Mode = SelectedMode,
-                    };
-
-                    ParsedItems.Add(item);
-                    _ = item.LoadCoverThumbnailAsync();
-
-                    if (SelectedMode != ExtractMode.Cover)
-                    {
-                        StatusMessage = $"正在读取画质 {index + 1}/{lines.Count} …";
-                        await item.ProbeQualitiesAsync();
-                    }
-
-                    succeeded++;
-                }
-                catch (Exception ex)
-                {
-                    failed++;
-                    firstError ??= ex.Message;
-                }
-            }
-
-            var truncatedHint = truncated ? $"（超过 {LinkInputNormalizer.MaxItems} 条的部分已忽略）" : string.Empty;
-            StatusMessage = failed == 0
-                ? $"解析完成，共 {succeeded} 条{truncatedHint}。"
-                : $"成功 {succeeded} 条，失败 {failed} 条：{firstError}{truncatedHint}";
+            await Parsing.ParseAsync(InputText, SelectedMode, _lifetime.Token);
         }
         finally
         {
@@ -428,50 +345,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    [RelayCommand]
-    private async Task LoginAsync()
-    {
-        if (WindowService is null)
-        {
-            return;
-        }
-
-        LoginResult? result;
-        try
-        {
-            result = await WindowService.ShowLoginAsync(_session);
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"打开登录窗口失败：{ex.Message}";
-            return;
-        }
-
-        if (result is not { Succeeded: true })
-        {
-            return;
-        }
-
-        IsLoggedIn = true;
-        LoginStatusText = string.IsNullOrWhiteSpace(result.User?.Name)
-            ? "已登录"
-            : $"已登录 · {result.User!.Name}";
-        StatusMessage = "登录成功，正在刷新画质选项…";
-        await RefreshParsedQualitiesAsync();
-        StatusMessage = "登录成功，画质选项已刷新。";
-    }
-
-    [RelayCommand]
-    private async Task LogoutAsync()
-    {
-        await _session.LogoutAsync();
-        IsLoggedIn = false;
-        LoginStatusText = "游客模式";
-        StatusMessage = "已退出登录，正在恢复游客画质…";
-        await RefreshParsedQualitiesAsync();
-        StatusMessage = "已退出登录。";
-    }
-
     public void SaveWindowState(double width, double height, double x, double y, bool maximized)
     {
         _settings.WindowWidth = width;
@@ -489,6 +362,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private async Task AddToQueueAsync(ParsedVideoViewModel parsed)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         if (IsBusy)
         {
             StatusMessage = "正在处理其他任务，请稍候。";
@@ -499,7 +377,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         try
         {
-            var requests = await parsed.BuildRequestsAsync(SelectedMode, DownloadDirectory);
+            var requests = await parsed.BuildRequestsAsync(
+                SelectedMode,
+                DownloadDirectory,
+                _lifetime.Token);
+
+            if (_disposed)
+            {
+                return;
+            }
+
             var (added, skipped) = Queue.AddRequests(requests);
 
             StatusMessage = skipped > 0
@@ -507,6 +394,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 : added > 0
                     ? $"已加入 {added} 个下载任务。"
                     : "没有可加入的任务。";
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+            // 窗口关闭时取消入队
         }
         catch (BiliException ex)
         {
@@ -522,6 +413,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             IsBusy = false;
         }
     }
+
+    private Task<LoginResult?> ShowLoginAsync(BiliSession session)
+        => WindowService is null
+            ? Task.FromResult<LoginResult?>(null)
+            : WindowService.ShowLoginAsync(session);
 
     private void OpenTaskFile(string path)
     {
@@ -549,89 +445,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             : error ?? "无法打开下载目录。";
     }
 
-    private async Task RefreshParsedQualitiesAsync()
-    {
-        foreach (var item in ParsedItems.ToList())
-        {
-            try
-            {
-                await item.RefreshQualitiesAsync();
-            }
-            catch (BiliException ex)
-            {
-                item.ErrorMessage = ex.Message;
-            }
-        }
-    }
-
-    private static void ReleaseParsedThumbnails(IEnumerable<ParsedVideoViewModel> items)
-    {
-        var paths = items
-            .Select(item => item.CoverThumbnailPath)
-            .Where(path => !string.IsNullOrWhiteSpace(path))
-            .ToArray();
-
-        if (paths.Length > 0)
-        {
-            ThumbnailImageCache.Shared.Release(paths);
-        }
-    }
-
     private void OnQueuePropertyChanged(object? sender, PropertyChangedEventArgs e)
         => OnPropertyChanged(e.PropertyName);
 
-    private void OnParsedItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        if (e.OldItems is not null)
-        {
-            foreach (ParsedVideoViewModel item in e.OldItems)
-            {
-                item.PropertyChanged -= OnParsedItemPropertyChanged;
-            }
-        }
+    private void OnParsingPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        => OnPropertyChanged(e.PropertyName);
 
-        if (e.NewItems is not null)
-        {
-            foreach (ParsedVideoViewModel item in e.NewItems)
-            {
-                item.PropertyChanged += OnParsedItemPropertyChanged;
-            }
-        }
-
-        OnPropertyChanged(nameof(ParsedItemCount));
-        OnPropertyChanged(nameof(HasParsedItems));
-        OnPropertyChanged(nameof(HasMultipleParsedItems));
-        OnPropertyChanged(nameof(HasParsedBatchActions));
-        OnPropertyChanged(nameof(ParsedHeader));
-        OnPropertyChanged(nameof(HasNoParsedItems));
-        NotifyParsedSelectionChanged();
-    }
-
-    private void OnParsedItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(ParsedVideoViewModel.SelectedCount)
-            or nameof(ParsedVideoViewModel.SelectionSummary))
-        {
-            NotifyParsedSelectionChanged();
-        }
-    }
-
-    private void UnsubscribeParsedItems(IEnumerable<ParsedVideoViewModel> items)
-    {
-        foreach (var item in items)
-        {
-            item.PropertyChanged -= OnParsedItemPropertyChanged;
-        }
-    }
-
-    private static string LinkKey(BiliLink link) => link.Kind switch
-    {
-        LinkKind.Video => link.Bvid ?? (link.Aid is > 0 ? $"av{link.Aid}" : "video"),
-        LinkKind.BangumiEpisode => $"ep{link.EpisodeId}",
-        LinkKind.BangumiSeason => $"ss{link.SeasonId}",
-        LinkKind.ShortLink => $"short{link.ShortCode}",
-        _ => link.Source ?? Guid.NewGuid().ToString("N"),
-    };
+    private void OnAccountPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        => OnPropertyChanged(e.PropertyName);
 
     partial void OnSelectedModeChanged(ExtractMode value)
     {
@@ -639,22 +460,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsAudioMode));
         OnPropertyChanged(nameof(IsCoverMode));
 
-        foreach (var item in ParsedItems)
-        {
-            item.Mode = value;
-        }
+        Parsing.ApplyMode(value);
 
         _settings.Mode = value;
         _settingsService.Save(_settings);
-
-        if (value != ExtractMode.Cover)
-        {
-            foreach (var item in ParsedItems.Where(
-                parsed => parsed.VideoQualities.Count == 0 && parsed.AudioQualities.Count == 0 && !parsed.IsProbing))
-            {
-                _ = item.ProbeQualitiesAsync();
-            }
-        }
     }
 
     partial void OnDownloadDirectoryChanged(string value)
@@ -671,11 +480,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        _lifetime.Cancel();
+
         Queue.PropertyChanged -= OnQueuePropertyChanged;
         Queue.Dispose();
-        UnsubscribeParsedItems(ParsedItems);
 
-        ReleaseParsedThumbnails(ParsedItems);
+        Parsing.PropertyChanged -= OnParsingPropertyChanged;
+        Parsing.Dispose();
+
+        Account.PropertyChanged -= OnAccountPropertyChanged;
+        Account.Dispose();
+
+        _lifetime.Dispose();
         _engine.Dispose();
         _session.Dispose();
 
