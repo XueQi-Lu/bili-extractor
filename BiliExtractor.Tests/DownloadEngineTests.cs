@@ -367,6 +367,75 @@ public class DownloadEngineTests
     }
 
     [Fact]
+    public async Task RemoveFinished_RemovesOnlyTerminalTask()
+    {
+        var directory = NewTempDirectory();
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = new ImmediateDownloader(),
+                Muxer = new FakeMuxer(),
+                MaxRetries = 0,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            var task = engine.Enqueue(DownloadRequest.Video(
+                "清理终态",
+                "720P",
+                "https://cdn.example/remove-finished.mp4"));
+
+            await WaitAsync(engine, task);
+
+            Assert.True(engine.RemoveFinished(task.Id));
+            Assert.Null(engine.GetTask(task.Id));
+            Assert.False(engine.RemoveFinished(task.Id));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task RemoveFinished_DoesNotRemoveActiveTask()
+    {
+        var directory = NewTempDirectory();
+        var downloader = new BlockingDownloader();
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = downloader,
+                Muxer = new FakeMuxer(),
+                MaxRetries = 0,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            var task = engine.Enqueue(DownloadRequest.Video(
+                "活跃任务",
+                "720P",
+                "https://cdn.example/remove-active.mp4"));
+
+            await downloader.Started.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.False(engine.RemoveFinished(task.Id));
+            Assert.NotNull(engine.GetTask(task.Id));
+
+            Assert.True(engine.Cancel(task.Id));
+            await WaitAsync(engine, task);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
     public async Task RetryFailedTask_CreatesNewTaskAndCompletes()
     {
         var directory = NewTempDirectory();

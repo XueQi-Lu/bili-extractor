@@ -18,6 +18,15 @@
 - 首次流程验证已使用 **`native-v1.0.0-rc.3`** 完成，只生成 Draft Release；正式 `native-v1.0.0` Tag/Release 未创建。
 - 正式发布必须由人工审核 Draft 后决定，工作流本身不会公开 Release。
 
+
+## 当前分支、Draft 与构建工具链
+
+- `native-v1.0.0-rc.3` 指向 `f5baee7f35c9058dce91dd1ea20f21a3a58d3b70`。
+- 本阶段开始基线为 `d2b5cca`，当时该 Tag 落后 **5 个提交**；本阶段（Avalonia 12 与窗口/队列生命周期）提交后为 **6 个提交**。
+- 现有 Draft 的 ZIP/SHA 资产保持不变；**不要修改、覆盖或公开它**。
+- 本分支已升级到 Avalonia **12.2.0**；应用目标仍为 **net8.0**，但构建需要 **.NET 10 SDK**（Avalonia 12 analyzer 需要 Roslyn 4.14）。CI 同时安装 .NET 10 SDK 与 .NET 8 运行时。
+- 本轮不创建新 Tag、不创建正式 Release，也不重新生成 Draft。
+
 ## 工作流步骤
 
 1. 检出 Tag 对应源码，校验 `HEAD` 等于 Tag 指向的提交。

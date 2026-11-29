@@ -150,6 +150,25 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         }
     }
 
+    public bool RemoveFinished(string taskId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(taskId);
+
+        WorkItem? item;
+        lock (_itemsLock)
+        {
+            if (!_items.TryGetValue(taskId, out item) || !item.TaskItem.IsFinished)
+            {
+                return false;
+            }
+
+            _items.Remove(taskId);
+        }
+
+        item.Cts.Dispose();
+        return true;
+    }
+
     public DownloadTaskItem? Retry(string taskId)
     {
         WorkItem? item;

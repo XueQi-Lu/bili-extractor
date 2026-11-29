@@ -167,11 +167,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public int FailedTaskCount => Tasks.Count(task => task.IsFailed);
 
+    public int CanceledTaskCount => Tasks.Count(task => task.IsCanceled);
+
     public bool HasActiveTasks => ActiveTaskCount > 0;
 
     public bool HasCompletedTasks => CompletedTaskCount > 0;
 
     public bool HasFailedTasks => FailedTaskCount > 0;
+
+    public bool HasCanceledTasks => CanceledTaskCount > 0;
 
     public string ParsedHeader => $"解析结果 · {ParsedItems.Count} 条";
 
@@ -179,7 +183,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public string TaskHeader => $"下载队列 · {Tasks.Count} 个任务";
 
-    public string TaskStatsText => $"共 {TaskCount} · 进行中 {ActiveTaskCount} · 已完成 {CompletedTaskCount} · 失败 {FailedTaskCount}";
+    public string TaskStatsText => $"共 {TaskCount} · 进行中 {ActiveTaskCount} · 已完成 {CompletedTaskCount} · 失败 {FailedTaskCount} · 已取消 {CanceledTaskCount}";
 
     public bool HasNoTasks => Tasks.Count == 0;
 
@@ -192,6 +196,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         QueueFilter.Active => "没有进行中的任务",
         QueueFilter.Completed => "没有已完成任务",
         QueueFilter.Failed => "没有失败任务",
+        QueueFilter.Canceled => "没有已取消任务",
         _ => "下载队列为空",
     };
 
@@ -249,6 +254,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    public bool IsQueueFilterCanceled
+    {
+        get => _queueFilter == QueueFilter.Canceled;
+        set
+        {
+            if (value)
+            {
+                SetQueueFilter(QueueFilter.Canceled);
+            }
+        }
+    }
+
     public void AttachWindowService(IDesktopWindowService windowService) => WindowService = windowService;
 
     [RelayCommand]
@@ -283,6 +300,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         StatusMessage = removed > 0
             ? $"已清理 {removed} 条失败任务记录，下载文件未删除。"
             : "没有可清理的失败任务。";
+    }
+
+    private bool CanClearCanceled() => HasCanceledTasks;
+
+    [RelayCommand(CanExecute = nameof(CanClearCanceled))]
+    private void ClearCanceled()
+    {
+        var removed = RemoveTaskRecords(task => task.IsCanceled);
+        StatusMessage = removed > 0
+            ? $"已清理 {removed} 条已取消任务记录，下载文件未删除。"
+            : "没有可清理的已取消任务。";
     }
 
     private void ApplyParsedSelection(Action<ParsedVideoViewModel> action)
@@ -688,6 +716,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         foreach (var task in removed)
         {
             _taskMap.Remove(task.Id);
+            _engine.RemoveFinished(task.Id);
             if (_taskKeys.Remove(task.Id, out var key))
             {
                 _activeRequestKeys.Remove(key);
@@ -849,6 +878,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsQueueFilterActive));
         OnPropertyChanged(nameof(IsQueueFilterCompleted));
         OnPropertyChanged(nameof(IsQueueFilterFailed));
+        OnPropertyChanged(nameof(IsQueueFilterCanceled));
         OnPropertyChanged(nameof(TaskEmptyTitle));
         OnPropertyChanged(nameof(TaskEmptyDescription));
         RefreshVisibleTasks();
@@ -863,13 +893,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ActiveTaskCount));
         OnPropertyChanged(nameof(CompletedTaskCount));
         OnPropertyChanged(nameof(FailedTaskCount));
+        OnPropertyChanged(nameof(CanceledTaskCount));
         OnPropertyChanged(nameof(HasActiveTasks));
         OnPropertyChanged(nameof(HasCompletedTasks));
         OnPropertyChanged(nameof(HasFailedTasks));
+        OnPropertyChanged(nameof(HasCanceledTasks));
         OnPropertyChanged(nameof(TaskStatsText));
 
         ClearCompletedCommand.NotifyCanExecuteChanged();
         ClearFailedCommand.NotifyCanExecuteChanged();
+        ClearCanceledCommand.NotifyCanExecuteChanged();
         RefreshVisibleTasks();
     }
 
@@ -884,6 +917,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(HasVisibleTasks));
         OnPropertyChanged(nameof(HasNoVisibleTasks));
+        OnPropertyChanged(nameof(TaskEmptyTitle));
+        OnPropertyChanged(nameof(TaskEmptyDescription));
     }
 
     private bool MatchesFilter(DownloadTaskViewModel task)

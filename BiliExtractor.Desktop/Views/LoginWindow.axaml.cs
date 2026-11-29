@@ -15,7 +15,7 @@ public partial class LoginWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
 
-        WindowChrome.Attach(this, AppTitleBar, closeButton: CloseButton);
+        WindowChrome.Attach(this, closeButton: CloseButton);
 
         viewModel.Completed += OnCompleted;
         viewModel.CloseRequested += OnCloseRequested;

@@ -10,14 +10,23 @@
         Title="哔哩提取器"
         Width="1280" Height="860"
         MinWidth="1000" MinHeight="700"
-        SystemDecorations="BorderOnly"
+        WindowDecorations="None"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaChromeHints="NoChrome"
         ExtendClientAreaTitleBarHeightHint="44"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        TransparencyBackgroundFallback="{DynamicResource AppBackgroundBrush}"
         WindowStartupLocation="CenterScreen">
 
-    <Grid RowDefinitions="44,*">
-        <Border x:Name="AppTitleBar" Classes="titleBar">
+    <Grid>
+        <Border x:Name="RootShell"
+                Margin="8"
+                CornerRadius="12"
+                Background="{DynamicResource AppBackgroundBrush}"
+                ClipToBounds="True"
+                BoxShadow="0 5 20 0 #33000000">
+            <Grid RowDefinitions="44,*">
+        <Border x:Name="AppTitleBar" Classes="titleBar" WindowDecorationProperties.ElementRole="TitleBar">
             <Grid ColumnDefinitions="*,Auto,*" Margin="16,0,0,0">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Left">
                     <Border Classes="logo" Width="28" Height="28" CornerRadius="8">
@@ -108,6 +117,7 @@
 
                     <Button x:Name="MinimizeButton"
                             Classes="caption"
+                            WindowDecorationProperties.ElementRole="MinimizeButton"
                             AutomationProperties.Name="最小化"
                             AutomationProperties.AutomationId="MinimizeWindowButton"
                             ToolTip.Tip="最小化">
@@ -115,6 +125,7 @@
                     </Button>
                     <Button x:Name="MaximizeButton"
                             Classes="caption"
+                            WindowDecorationProperties.ElementRole="MaximizeButton"
                             AutomationProperties.Name="最大化"
                             AutomationProperties.AutomationId="MaximizeWindowButton"
                             ToolTip.Tip="最大化">
@@ -125,6 +136,7 @@
                     </Button>
                     <Button x:Name="CloseButton"
                             Classes="caption close"
+                            WindowDecorationProperties.ElementRole="CloseButton"
                             AutomationProperties.Name="关闭"
                             AutomationProperties.AutomationId="CloseWindowButton">
                         <PathIcon Data="{StaticResource IconClose}" Classes="captionClose" />
@@ -133,7 +145,13 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1" x:Name="WorkspaceGrid" Margin="20,12,20,16" RowDefinitions="Auto,*,Auto,0.75*">
+        <Grid Grid.Row="1" x:Name="WorkspaceGrid" Margin="20,12,20,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="0.5*" MinHeight="190" />
+            </Grid.RowDefinitions>
             <Grid RowDefinitions="Auto,Auto,Auto">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="2">
@@ -162,7 +180,7 @@
                              TextWrapping="Wrap"
                              Text="{Binding InputText, Mode=TwoWay}"
                              AutomationProperties.AutomationId="LinkInput"
-                             Watermark="粘贴 BV 号、av 号、视频链接、b23.tv 短链或番剧 ep / ss，每行一条" />
+                             PlaceholderText="粘贴 BV 号、av 号、视频链接、b23.tv 短链或番剧 ep / ss，每行一条" />
                     <PathIcon Data="{StaticResource IconLink}"
                               Classes="icon"
                               HorizontalAlignment="Left"
@@ -482,6 +500,13 @@
                                              Margin="0,0,2,4"
                                              AutomationProperties.Name="筛选失败"
                                              AutomationProperties.AutomationId="QueueFilterFailed" />
+                                <RadioButton Classes="segment compact"
+                                             GroupName="queue-filter"
+                                             Content="已取消"
+                                             IsChecked="{Binding IsQueueFilterCanceled}"
+                                             Margin="0,0,2,4"
+                                             AutomationProperties.Name="筛选已取消"
+                                             AutomationProperties.AutomationId="QueueFilterCanceled" />
                                 <Button Content="全部取消"
                                         Command="{Binding CancelAllCommand}"
                                         Classes="text compact"
@@ -503,6 +528,13 @@
                                         Margin="0,0,2,4"
                                         AutomationProperties.Name="清理失败任务"
                                         AutomationProperties.AutomationId="ClearFailedButton" />
+                                <Button Content="清理已取消"
+                                        Command="{Binding ClearCanceledCommand}"
+                                        Classes="text compact"
+                                        IsVisible="{Binding HasCanceledTasks}"
+                                        Margin="0,0,2,4"
+                                        AutomationProperties.Name="清理已取消任务"
+                                        AutomationProperties.AutomationId="ClearCanceledButton" />
                             </WrapPanel>
                         </StackPanel>
 
@@ -567,7 +599,8 @@
                                                            FontWeight="SemiBold"
                                                            Margin="8,0"
                                                            VerticalAlignment="Center"
-                                                           TextWrapping="Wrap"
+                                                           TextWrapping="NoWrap"
+                                                           TextTrimming="CharacterEllipsis"
                                                            ToolTip.Tip="{Binding Title}" />
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="1">
                                                     <Button Classes="text compact"
@@ -655,6 +688,27 @@
                     </Grid>
                 </Grid>
             </Border>
+        </Grid>
+            </Grid>
+        </Border>
+
+        <Grid Panel.ZIndex="200">
+            <Border Height="6" VerticalAlignment="Top" Background="Transparent"
+                    WindowDecorationProperties.ElementRole="ResizeN" />
+            <Border Height="6" VerticalAlignment="Bottom" Background="Transparent"
+                    WindowDecorationProperties.ElementRole="ResizeS" />
+            <Border Width="6" HorizontalAlignment="Left" Background="Transparent"
+                    WindowDecorationProperties.ElementRole="ResizeW" />
+            <Border Width="6" HorizontalAlignment="Right" Background="Transparent"
+                    WindowDecorationProperties.ElementRole="ResizeE" />
+            <Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent"
+                    WindowDecorationProperties.ElementRole="ResizeNW" />
+            <Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent"
+                    WindowDecorationProperties.ElementRole="ResizeNE" />
+            <Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent"
+                    WindowDecorationProperties.ElementRole="ResizeSW" />
+            <Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent"
+                    WindowDecorationProperties.ElementRole="ResizeSE" />
         </Grid>
     </Grid>
 </Window>

@@ -12,6 +12,7 @@ public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
     private bool _queueExpanded = true;
+    private PixelPoint? _savedPosition;
 
     public MainWindow(MainWindowViewModel viewModel, AppSettings settings)
     {
@@ -21,7 +22,6 @@ public partial class MainWindow : Window
 
         WindowChrome.Attach(
             this,
-            AppTitleBar,
             MinimizeButton,
             MaximizeButton,
             CloseButton,
@@ -30,12 +30,26 @@ public partial class MainWindow : Window
 
         viewModel.AttachWindowService(new DesktopWindowService(this));
         ApplySettings(settings);
+        UpdateShellForWindowState();
+        PropertyChanged += (_, args) =>
+        {
+            if (args.Property == WindowStateProperty)
+            {
+                UpdateShellForWindowState();
+            }
+        };
 
         Opened += OnOpened;
     }
 
     private async void OnOpened(object? sender, EventArgs e)
     {
+        if (_savedPosition is PixelPoint saved)
+        {
+            WindowStartupLocation = Avalonia.Controls.WindowStartupLocation.Manual;
+            Position = saved;
+        }
+
         try
         {
             await _viewModel.InitializeAsync();
@@ -53,13 +67,20 @@ public partial class MainWindow : Window
         base.OnClosing(e);
     }
 
+    private void UpdateShellForWindowState()
+    {
+        var maximized = WindowState == WindowState.Maximized;
+        RootShell.Margin = maximized ? new Thickness(0) : new Thickness(8);
+        RootShell.CornerRadius = maximized ? new CornerRadius(0) : new CornerRadius(12);
+    }
+
     private void OnToggleQueueClick(object? sender, RoutedEventArgs e)
     {
         _queueExpanded = !_queueExpanded;
 
         if (_queueExpanded)
         {
-            WorkspaceGrid.RowDefinitions[3].Height = new GridLength(0.75, GridUnitType.Star);
+            WorkspaceGrid.RowDefinitions[3].Height = new GridLength(0.5, GridUnitType.Star);
             QueueSplitter.IsVisible = true;
             QueueBody.IsVisible = true;
         }
@@ -94,8 +115,29 @@ public partial class MainWindow : Window
         }
         else if (settings.WindowX is double x && settings.WindowY is double y)
         {
-            WindowStartupLocation = Avalonia.Controls.WindowStartupLocation.Manual;
-            Position = new PixelPoint((int)x, (int)y);
+            var saved = new PixelPoint((int)x, (int)y);
+            _savedPosition = IsPositionVisible(saved) ? saved : null;
         }
+    }
+
+    private bool IsPositionVisible(PixelPoint position)
+    {
+        var screens = Screens.All;
+        if (screens.Count == 0)
+        {
+            return true;
+        }
+
+        var candidate = new PixelRect(
+            position.X,
+            position.Y,
+            (int)Math.Max(Width, MinWidth),
+            (int)Math.Max(Height, MinHeight));
+
+        return screens.Any(screen =>
+        {
+            var visible = candidate.Intersect(screen.WorkingArea);
+            return visible.Width >= 120 && visible.Height >= 80;
+        });
     }
 }

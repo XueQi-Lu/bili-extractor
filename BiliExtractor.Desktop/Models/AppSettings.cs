@@ -11,9 +11,9 @@ public sealed class AppSettings
 
     public AppTheme Theme { get; set; } = AppTheme.Light;
 
-    public double WindowWidth { get; set; } = 1120;
+    public double WindowWidth { get; set; } = 1280;
 
-    public double WindowHeight { get; set; } = 780;
+    public double WindowHeight { get; set; } = 860;
 
     public double? WindowX { get; set; }
 

@@ -6,4 +6,5 @@ public enum QueueFilter
     Active,
     Completed,
     Failed,
+    Canceled,
 }

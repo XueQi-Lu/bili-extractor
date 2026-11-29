@@ -15,6 +15,8 @@ public class DownloadQueueFilterTests
     [InlineData(DownloadStatus.Completed, QueueFilter.Completed, true)]
     [InlineData(DownloadStatus.Failed, QueueFilter.Failed, true)]
     [InlineData(DownloadStatus.Canceled, QueueFilter.Failed, false)]
+    [InlineData(DownloadStatus.Canceled, QueueFilter.Canceled, true)]
+    [InlineData(DownloadStatus.Failed, QueueFilter.Canceled, false)]
     [InlineData(DownloadStatus.Canceled, QueueFilter.All, true)]
     public void Matches_MapsTaskStatusToFilter(
         DownloadStatus status,

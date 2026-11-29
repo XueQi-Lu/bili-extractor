@@ -10,6 +10,7 @@ public static class DownloadQueueFilter
         QueueFilter.Active => task.IsActive,
         QueueFilter.Completed => task.Status == DownloadStatus.Completed,
         QueueFilter.Failed => task.Status == DownloadStatus.Failed,
+        QueueFilter.Canceled => task.Status == DownloadStatus.Canceled,
         _ => true,
     };
 }

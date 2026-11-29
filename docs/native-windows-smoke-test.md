@@ -11,6 +11,17 @@
 - 公开 Release / 正式下载链接：**暂无**。正式 `native-v1.0.0` 未创建。
 - Draft 构建提交：`f5baee7f35c9058dce91dd1ea20f21a3a58d3b70`；ZIP SHA256：`abee8538b6e798dded1db13f112da795fd34f7de9869e2665dc17c1ebb15a5b6`
 
+
+## 当前状态同步（2026-11-30）
+
+本文件下方仍是 **84db0b2 / 1.0.0** 的历史实机验收记录，不代表当前分支已重新验收。
+
+- 本阶段开始基线：`d2b5cca`；随后完成第五阶段窗口/生命周期改动。
+- 当前构建：Avalonia **12.2.0**，目标 `net8.0`，构建 SDK 为 .NET **10.0.404**。
+- 现有 Draft：`native-v1.0.0-rc.3` 指向 `f5baee7`；在 `d2b5cca` 时落后 **5 个提交**，本阶段提交后为 **6 个提交**。窗口改动详见 `docs/native-window-chrome-phase5.md`。
+- P2 干净 Windows VM、P3 CI artifact 完整下载对比仍为 **未测试**；本轮没有用新改动重新做登录/1080P/音视频验收。
+- Draft Release 未修改、未公开；正式 Release 未创建。
+
 ## 测试环境
 
 - Windows 11，OS Build **10.0.26200**，x64，当前用户 `ace`

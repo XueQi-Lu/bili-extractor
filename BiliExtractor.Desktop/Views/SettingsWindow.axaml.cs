@@ -9,7 +9,7 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         DataContext = viewModel;
-        WindowChrome.Attach(this, AppTitleBar, closeButton: CloseButton);
+        WindowChrome.Attach(this, closeButton: CloseButton);
     }
 
 }

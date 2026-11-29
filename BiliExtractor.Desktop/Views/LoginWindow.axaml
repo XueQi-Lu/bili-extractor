@@ -9,15 +9,23 @@
         Title="登录哔哩哔哩"
         Width="780" Height="560"
         CanResize="False"
-        SystemDecorations="BorderOnly"
+        WindowDecorations="None"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaChromeHints="NoChrome"
         ExtendClientAreaTitleBarHeightHint="44"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        TransparencyBackgroundFallback="{DynamicResource AppBackgroundBrush}"
         WindowStartupLocation="CenterOwner"
         AutomationProperties.AutomationId="LoginWindow">
 
-    <Grid RowDefinitions="44,*">
-        <Border x:Name="AppTitleBar" Classes="titleBar">
+    <Grid>
+        <Border Margin="8"
+                CornerRadius="12"
+                Background="{DynamicResource AppBackgroundBrush}"
+                ClipToBounds="True"
+                BoxShadow="0 5 20 0 #33000000">
+            <Grid RowDefinitions="44,*">
+        <Border x:Name="AppTitleBar" Classes="titleBar" WindowDecorationProperties.ElementRole="TitleBar">
             <Grid ColumnDefinitions="*,Auto" Margin="16,0,0,0">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                     <Border Classes="logo" Width="28" Height="28" CornerRadius="8">
@@ -28,6 +36,7 @@
                 <Button Grid.Column="1"
                         x:Name="CloseButton"
                         Classes="caption close"
+                        WindowDecorationProperties.ElementRole="CloseButton"
                         AutomationProperties.Name="关闭">
                     <PathIcon Data="{StaticResource IconClose}" Classes="captionClose" />
                 </Button>
@@ -78,7 +87,7 @@
                                    Classes="caption"
                                    TextWrapping="Wrap" />
                         <TextBox Text="{Binding SessDataInput, Mode=TwoWay}"
-                                 Watermark="SESSDATA=..."
+                                 PlaceholderText="SESSDATA=..."
                                  AcceptsReturn="True"
                                  TextWrapping="Wrap"
                                  Height="128"
@@ -107,5 +116,7 @@
                 </ScrollViewer>
             </Border>
         </Grid>
+            </Grid>
+        </Border>
     </Grid>
 </Window>
