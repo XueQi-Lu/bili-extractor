@@ -5,7 +5,6 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- 視窗以建構子注入 ViewModel，不透過 XAML 執行階段載入器建立 -->
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
   </PropertyGroup>
