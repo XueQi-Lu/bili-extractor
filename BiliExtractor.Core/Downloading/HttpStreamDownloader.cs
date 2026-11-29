@@ -67,26 +67,37 @@ public sealed class HttpStreamDownloader : IStreamDownloader, IDisposable
     private readonly Func<Uri, bool> _isAllowedHost;
     private readonly TimeSpan _timeout;
 
-    public HttpStreamDownloader(Func<Uri, bool>? hostValidator = null, TimeSpan? timeout = null)
-        : this(CreateDefaultHandler(), hostValidator, timeout, ownsHandler: true)
+    public HttpStreamDownloader(
+        Func<Uri, bool>? additionalHostRestriction = null,
+        TimeSpan? timeout = null)
+        : this(
+            CreateDefaultHandler(),
+            uri => BiliStreamHostGuard.IsAllowed(uri)
+                && (additionalHostRestriction is null || additionalHostRestriction(uri)),
+            timeout,
+            ownsHandler: true)
     {
     }
 
     internal HttpStreamDownloader(
         HttpMessageHandler handler,
-        Func<Uri, bool>? hostValidator = null,
+        Func<Uri, bool>? hostValidatorOverride = null,
         TimeSpan? timeout = null)
-        : this(handler, hostValidator, timeout, ownsHandler: false)
+        : this(
+            handler,
+            hostValidatorOverride ?? BiliStreamHostGuard.IsAllowed,
+            timeout,
+            ownsHandler: false)
     {
     }
 
     private HttpStreamDownloader(
         HttpMessageHandler handler,
-        Func<Uri, bool>? hostValidator,
+        Func<Uri, bool> isAllowedHost,
         TimeSpan? timeout,
         bool ownsHandler)
     {
-        _isAllowedHost = hostValidator ?? BiliStreamHostGuard.IsAllowed;
+        _isAllowedHost = isAllowedHost;
         _timeout = timeout ?? DefaultTimeout;
 
         if (_timeout <= TimeSpan.Zero && _timeout != Timeout.InfiniteTimeSpan)

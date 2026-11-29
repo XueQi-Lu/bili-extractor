@@ -327,6 +327,46 @@ public class HttpStreamDownloaderTests
         }
     }
 
+    [Fact]
+    public async Task PublicHostRestriction_CannotWidenDefaultWhitelist()
+    {
+        using var downloader = new HttpStreamDownloader(_ => true);
+        var directory = NewTempDirectory();
+
+        try
+        {
+            var exception = await Assert.ThrowsAsync<BiliException>(
+                () => Download(downloader, "https://example.com/video.mp4", directory));
+
+            Assert.Equal(BiliErrorKind.UnsafeRedirect, exception.Kind);
+            AssertNoFiles(directory);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task PublicHostRestriction_CanFurtherRestrictDefaultWhitelist()
+    {
+        using var downloader = new HttpStreamDownloader(_ => false);
+        var directory = NewTempDirectory();
+
+        try
+        {
+            var exception = await Assert.ThrowsAsync<BiliException>(
+                () => Download(downloader, "https://www.bilibili.com/video.mp4", directory));
+
+            Assert.Equal(BiliErrorKind.UnsafeRedirect, exception.Kind);
+            AssertNoFiles(directory);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static Task Download(
         HttpStreamDownloader downloader,
         string url,
