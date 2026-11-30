@@ -11,9 +11,8 @@ namespace BiliExtractor.Desktop.Views;
 public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
-    private readonly CancellationTokenSource _startupCts = new();
+    private readonly StartupCloseState _startupState = new();
     private bool _queueExpanded = true;
-    private bool _closing;
     private PixelPoint? _savedPosition;
 
     public MainWindow(MainWindowViewModel viewModel, AppSettings settings)
@@ -54,24 +53,27 @@ public partial class MainWindow : Window
 
         await StartupHealthCoordinator.RunAsync(
             _viewModel.InitializeAsync,
-            () => !_closing && !_startupCts.IsCancellationRequested,
+            () => _startupState.CanConfirmHealth,
             UpdateHealthSignal.NotifyFromEnvironment,
             () => _ = _viewModel.RunStartupUpdateCheckAsync(),
-            _startupCts.Token);
+            _startupState.Token);
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        _closing = true;
-        _startupCts.Cancel();
+        base.OnClosing(e);
+        if (!_startupState.ConfirmCloseIf(cancelRequested: e.Cancel))
+        {
+            return;
+        }
+
         var maximized = WindowState == Avalonia.Controls.WindowState.Maximized;
         _viewModel.SaveWindowState(Width, Height, Position.X, Position.Y, maximized);
-        base.OnClosing(e);
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        _startupCts.Dispose();
+        _startupState.Dispose();
         base.OnClosed(e);
     }
 
