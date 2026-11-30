@@ -1,66 +1,37 @@
-# 提炼 · B 站视频 / 音频 / 封面提取（原生版）
+# 哔哩提取器（原生版）
 
 [![Native .NET CI](https://github.com/ailciat/bili-extractor/actions/workflows/dotnet-ci.yml/badge.svg)](https://github.com/ailciat/bili-extractor/actions/workflows/dotnet-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1976d2.svg)](LICENSE)
 
-仓库只包含 **.NET 原生桌面版**：Avalonia 12 + .NET 8 目标 + Google / Material 3 界面。粘贴 B 站链接，选好画质，把视频 / 音频 / 封面保存到本机；支持批量处理与扫码登录。文件只落在自己的硬盘上。
+哔哩提取器是一个 Windows 桌面工具：粘贴 B 站链接，将视频、音频或封面保存到本机。当前仓库只包含 **Avalonia 12 + .NET 8 原生桌面版**，不依赖浏览器或本地 Web 服务。
 
-- 项目地址：<https://github.com/ailciat/bili-extractor>
-- 当前版本：见 `BiliExtractor.Desktop/BiliExtractor.Desktop.csproj`
-- 现有原生 Draft：`native-v1.0.0-rc.3`（未公开；不要当作正式发布）
+- 当前正式版本：**v1.0.0**
+- 下载：[GitHub Releases](https://github.com/ailciat/bili-extractor/releases)
+- 平台：Windows 10 / 11 x64
+- 旧 Web / Electron 版本已停止维护；历史 `v2.x` Release 与 Tag 保留
 
-## 快速开始（Windows x64）
+## 下载与安装
 
-便携包名称：
+1. 从 Releases 下载 `bili-extractor-native-<版本>-win-x64.zip`。
+2. 解压到任意目录，运行 `BiliExtractor.Desktop.exe`。
+3. 首次运行若出现 SmartScreen 提示，选择“更多信息 → 仍要运行”。
+
+发布包已自带 .NET 运行时与 FFmpeg，无需额外安装。应用为便携版，程序文件不会写入用户设置、登录凭据或下载文件。
+
+默认下载目录：
 
 ```text
-bili-extractor-native-<版本>-win-x64.zip
+C:\Users\<用户名>\Videos\BiliExtractor
 ```
 
-从 Releases 下载对应 ZIP，解压后直接运行；后续正式版本可在「设置 → 软件更新」内检查、下载并重启完成升级：
+可在设置中修改。升级会保留设置、登录凭据和已下载文件。
 
-```text
-BiliExtractor.Desktop.exe
-```
+## 使用
 
-- 无需安装 .NET 运行时；包内自带 .NET 运行时与 FFmpeg。
-- 首次运行若 SmartScreen 提示，选择「更多信息 → 仍要运行」。
-- 默认下载目录：`C:\Users\<用户名>\Videos\BiliExtractor`，可在设置中修改。
-
-### 从源码运行（开发）
-
-构建需要 **.NET 10 SDK**（Avalonia 12 的 XAML 生成器需要 Roslyn 4.14）；应用目标仍是 **net8.0**，发布包使用 .NET 8 自包含运行时。
-
-```bash
-dotnet restore BiliExtractor.sln
-dotnet build BiliExtractor.sln -c Release
-dotnet run --project BiliExtractor.Desktop
-```
-
-Windows x64 便携包：
-
-```powershell
-./scripts/fetch-ffmpeg.ps1
-./scripts/publish-native.ps1
-```
-
-生成 `artifacts/bili-extractor-native-<版本>-win-x64.zip`（包含 `updater/BiliExtractor.Updater.exe`）与 `SHA256SUMS-native.txt`。可用 `./scripts/verify-native-package.ps1` 校验 ZIP、文件清单、EXE 图标与更新器。
-
-## 功能
-
-| 功能 | 说明 |
-| --- | --- |
-| 三种提取 | 视频 MP4 / 音频 M4A / 封面原图 JPG，顶部模式切换 |
-| 批量处理 | 每行一条，最多 30 条，自动去重 |
-| 分集多选 | 多 P 视频显示分集面板；单视频使用结果级选择 |
-| 扫码登录 | B 站 App 扫码，解锁 1080P / 1080P60 / 4K（受账号与视频权限限制） |
-| 链接识别 | BV 号、av 号、完整链接、`b23.tv` 短链、番剧 `ep` / `ss` |
-| 画质探测 | 只列出真实可下载的档位 |
-| 音频音质 | 访客 64K / 132K / 192K；杜比与 Hi-Res 受账号权限限制 |
-| 任务管理 | 最多 3 并发、失败重试、取消、完成/失败/取消筛选、清理记录 |
-| 软件更新 | 设置页检查正式版本、查看说明、下载并校验 ZIP，由独立更新器重启替换；新版本完成启动确认才算成功，失败自动回滚 |
-| 窗口 | 自绘 Material 3 标题栏，支持拖动、双击最大化、四边/四角缩放、队列拖动/折叠 |
-| 错误恢复 | 网络、存储、合并、登录/权限等用户可读摘要；原始详情保留在 ToolTip |
+1. 选择顶部模式：视频 MP4、音频 M4A 或封面 JPG。
+2. 粘贴一条或多条 B 站链接，点击“解析链接”。
+3. 选择解析结果或分集，点击“加入队列”。
+4. 在下载队列中查看进度；失败任务可重试，取消不会删除已完成的文件。
 
 支持的链接：
 
@@ -72,100 +43,126 @@ https://b23.tv/xxxxxxx
 https://www.bilibili.com/bangumi/play/ep123456
 ```
 
-## 登录、凭据与画质
+## 功能
 
-未登录为访客，最高 720P（B 站服务端限制）；登录后显示账号实际可用的更高档位。
+| 功能 | 说明 |
+| --- | --- |
+| 三种提取 | 视频 MP4、音频 M4A、封面原图 JPG |
+| 批量解析 | 每行一条，最多 30 条，自动去重 |
+| 分集选择 | 多 P 视频显示分集面板，支持多选 |
+| 扫码登录 | B 站手机客户端扫码；也可手动填写 SESSDATA / Cookie |
+| 画质与音质 | 只显示账号实际可用的档位；访客最高 720P |
+| 下载队列 | 最多 3 并发、失败重试、取消、筛选与记录清理 |
+| 音视频合并 | 内置独立 FFmpeg，将 DASH 流封装为 MP4 |
+| 自动更新 | 校验 SHA256 后由独立更新器替换；启动确认失败自动回滚 |
+| 桌面体验 | Material 3 自绘窗口、多尺寸图标、窗口状态恢复 |
+| 错误提示 | 网络、存储、合并和权限问题提供可读摘要 |
 
-- 点击右上角账号状态，用 B 站手机客户端扫码确认。
-- 无法扫码时可在登录窗口手动填写 `SESSDATA` / 完整 Cookie。
-- Windows 优先使用 **DPAPI**，文件为  
-  `%LOCALAPPDATA%\BiliExtractor\credential.dpapi`。
-- 非 Windows 或系统安全存储不可用时，使用 **AES-256-GCM** 加密文件  
-  `%LOCALAPPDATA%\BiliExtractor\credential.aes`。
-- 设置保存在 `%LOCALAPPDATA%\BiliExtractor\settings.json`。
+未登录时受平台限制，最高 720P；登录后会显示账号实际可用的 1080P、1080P60 或 4K 档位。高画质通常为 DASH 分离流，由内置 FFmpeg 无损封装。
 
-> 720P 及以下通常是可直接下载的合并流；更高画质为 DASH 分离流，由内置 FFmpeg 无损封装为 MP4。
+## 登录与本地数据
 
-## 文件与命名
+- 设置：`%LOCALAPPDATA%\BiliExtractor\settings.json`
+- 登录凭据（Windows）：`%LOCALAPPDATA%\BiliExtractor\credential.dpapi`
+- 无系统安全存储时的回退：`%LOCALAPPDATA%\BiliExtractor\credential.aes`
+- 默认下载目录：`C:\Users\<用户名>\Videos\BiliExtractor`
 
-默认下载目录：
+Windows 优先使用 DPAPI 保护登录凭据；应用不会在日志中记录 SESSDATA 或 Cookie。清理队列记录只移除任务记录，不会删除下载目录中的文件。
 
-```text
-C:\Users\<用户名>\Videos\BiliExtractor
+## 自动更新
+
+应用在“设置 → 软件更新”中检查、下载并安装新版本。
+
+- 只识别正式公开的 `native-v*` Release；Draft 与 Pre-release 会被忽略。
+- 更新包必须来自 GitHub HTTPS 地址，并通过 `SHA256SUMS-native.txt` 校验。
+- 更新器等待主程序退出后替换程序文件；新版本完成启动健康确认才算成功。
+- 启动失败或确认超时会恢复旧版本，不修改用户设置、凭据和下载文件。
+
+## 从源码构建
+
+构建需要 **.NET 10 SDK**（Avalonia 12 的 XAML 生成器需要 Roslyn 4.14）；应用目标框架仍是 `net8.0`，发布包使用 .NET 8 自包含运行时。
+
+```bash
+dotnet restore BiliExtractor.sln
+dotnet build BiliExtractor.sln -c Release
+dotnet run --project BiliExtractor.Desktop
 ```
 
-命名规则：
+生成 Windows x64 便携包：
 
-```text
-视频标题 [清晰度].mp4
-视频标题 - P2 分集名 [清晰度].mp4
-视频标题 [192K 高品质].m4a
-视频标题 - 封面.jpg
+```powershell
+./scripts/fetch-ffmpeg.ps1
+./scripts/publish-native.ps1
+./scripts/verify-native-package.ps1
 ```
 
-清晰度标注为**实际下载到的档位**；重名自动加 `(1)`、`(2)`，并发下载不会互相覆盖。清理队列记录不会删除已完成文件。
+输出位于 `artifacts/`：
+
+```text
+bili-extractor-native-<版本>-win-x64.zip
+SHA256SUMS-native.txt
+```
+
+`tools/ffmpeg/` 与 `artifacts/` 为本地生成内容，不进入源码仓库。
 
 ## 项目结构
 
 ```text
 bili-extractor/
 ├── BiliExtractor.Core/       # 链接解析、B 站 API/WBI、登录、下载引擎、FFmpeg、凭据
-├── BiliExtractor.Desktop/    # Avalonia 12 桌面 UI、MVVM、主题、窗口
-├── BiliExtractor.Updater/    # 独立更新器：等待主程序退出后替换并支持回滚
-├── BiliExtractor.Tests/      # 核心、桌面与更新逻辑测试
-├── scripts/
-│   ├── fetch-ffmpeg.ps1
-│   ├── publish-native.ps1
-│   ├── verify-native-package.ps1
-│   └── backup-appdata.ps1
-├── tools/ffmpeg/             # 独立 FFmpeg 二进制（按脚本约定下载）
-├── docs/                     # 原生验收、Release、UI 文档与截图
+├── BiliExtractor.Desktop/    # Avalonia 桌面 UI、MVVM、主题、窗口
+├── BiliExtractor.Updater/    # 独立更新器：替换、启动确认与回滚
+├── BiliExtractor.Tests/      # 核心、桌面和更新逻辑测试
+├── scripts/                  # FFmpeg 获取、发布、包校验、数据备份
+├── docs/                     # 验收、发布与 UI 文档
 ├── .github/workflows/
-│   ├── dotnet-ci.yml         # 原生构建、测试与便携包校验
+│   ├── dotnet-ci.yml         # 构建、测试与便携包校验
 │   └── native-release.yml    # native-v* Tag 的 Draft Release
-├── artifacts/                # 本地构建输出（不入库）
-├── global.json               # .NET 10 SDK 构建固定版本
+├── global.json               # .NET SDK 版本
 ├── Directory.Packages.props  # 集中 NuGet 版本
 └── BiliExtractor.sln
 ```
 
 ## CI 与发布
 
-- Native .NET CI：`.github/workflows/dotnet-ci.yml`，构建、测试、下载 FFmpeg、生成并校验 Windows x64 便携包。
-- 原生发布：`.github/workflows/native-release.yml`，只响应 `native-v*`，先创建 **Draft Release**；正式标签（无 `-rc` 等后缀）创建的 Draft 不带 Pre-release 标记，公开后可被应用内更新发现，预发布版本永远被更新检查忽略。
-- 历史 `v*` Tag 与已发布 Release 不做删除或覆盖。
+- `dotnet-ci.yml`：构建、测试、获取 FFmpeg、生成并校验 Windows x64 便携包。
+- `native-release.yml`：只响应 `native-v*` Tag，先创建 **Draft Release**，由维护者审核后公开。
+- 正式 Tag（无 `-rc` 等后缀）公开后可被自动更新发现；预发布版本不会进入正式更新通道。
+- 历史 Electron Release 与 Tag 不删除、不覆盖。
 
 ## 安全说明
 
-- 下载器只允许 HTTPS（端口 443）/ HTTP（端口 80）的 B 站及 CDN 域名。
-- 每跳重定向都会重新校验协议、端口、主机与用户信息，不允许 HTTPS 降级。
-- 下载使用同目录临时文件与原子替换；取消/失败会清理 `.part` / `.tmp`。
-- 凭据优先使用系统安全存储，不记录 SESSDATA/Cookie。
-- 应用不监听本地端口，不启动本地服务。
+- 下载只允许 HTTPS / HTTP 的 B 站及 CDN 域名；每一跳重定向都会重新校验。
+- 下载使用同目录临时文件与原子替换，取消或失败会清理 `.part` / `.tmp`。
+- 登录凭据优先使用系统安全存储，不在日志中输出敏感信息。
+- 应用不监听本地端口，不启动本地 Web 服务。
+- 更新包必须通过 SHA256 校验；未验证的包不会执行。
 
 ## 常见问题
 
-**提示「触发风控」或下载变慢**：B 站对高频请求有限制。隔几分钟再试，登录后通常改善；并发上限为 3。
+**提示触发风控或下载变慢**  
+B 站对高频请求有限制。稍后重试，登录后通常会改善；并发上限为 3。
 
-**某些视频解析失败**：付费课程、充电专属、地区限制内容无法获取；已删除内容会提示不可用。
+**某些视频无法解析**  
+付费课程、充电专属、地区限制或已删除内容无法获取。
 
-**下载中断**：重新下载即可，临时文件会自动清理。
+**下载中断**  
+重新加入队列即可，旧的临时文件会自动清理。
 
-**清理已完成记录会删文件吗**：不会。清理仅移除任务记录，文件保留在下载目录。
+**清理记录会删除文件吗**  
+不会。只清理任务记录，下载文件保留。
 
-**为什么构建需要 .NET 10 SDK**：Avalonia 12.2 的 XAML analyzer 需要 Roslyn 4.14；应用仍发布为 net8.0 自包含包。运行应用的用户不需要安装 SDK。
+**为什么构建需要 .NET 10 SDK**  
+Avalonia 12.2 的 XAML analyzer 需要 Roslyn 4.14；运行应用的用户不需要安装 SDK。
 
 ## 免责声明
 
-使用本工具即表示你已阅读并同意以下条款：
-
-1. **用途限制**：仅供个人学习与技术研究。不得用于商业用途、批量牟利，或任何违反法律法规的活动。
-2. **版权归属**：所下载的视频、音频、封面等内容，著作权归原作者及哔哩哔哩平台所有。本工具不托管、不分发任何第三方内容。
-3. **使用规范**：请在下载后 24 小时内自行删除；不得二次传播、公开分发或用于任何侵权目的。
-4. **账号风险**：扫码登录与高频请求可能触发平台风控，导致账号受限或功能异常，相关风险由使用者自行承担。
-5. **无担保**：软件按「原样」提供，不保证在任何环境下均可用，不对数据丢失、设备损坏或下载失败等后果负责。
-6. **无关联**：本项目为独立开发，与哔哩哔哩官方无任何关联、授权或背书。
-7. **法律合规**：使用者须遵守《中华人民共和国著作权法》及 B 站用户协议。因使用本工具产生的一切争议、损失与法律责任，由使用者自行承担。
+1. 本工具仅供个人学习与技术研究，不得用于商业牟利或违法活动。
+2. 下载内容的著作权归原作者及哔哩哔哩平台所有；本工具不托管、不分发第三方内容。
+3. 请遵守《中华人民共和国著作权法》、B 站用户协议及所在地法律法规。
+4. 扫码登录与高频请求可能触发平台风控，相关风险由使用者自行承担。
+5. 软件按“原样”提供，不对下载失败、数据丢失或设备损坏承担担保责任。
+6. 本项目为独立开发，与哔哩哔哩官方无关联、授权或背书。
 
 ## 许可证
 
