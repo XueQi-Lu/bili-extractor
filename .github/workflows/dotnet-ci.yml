@@ -1,0 +1,107 @@
+name: Native .NET CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    name: Windows x64 构建、测试与发布校验
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.404
+            8.0.x
+
+      - name: 缓存 NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: 还原
+        run: dotnet restore BiliExtractor.sln
+
+      - name: 构建
+        run: dotnet build BiliExtractor.sln -c Release --no-restore
+
+      - name: 独立构建四个项目
+        shell: pwsh
+        run: |
+          $projects = @(
+            'BiliExtractor.Core/BiliExtractor.Core.csproj',
+            'BiliExtractor.Desktop/BiliExtractor.Desktop.csproj',
+            'BiliExtractor.Updater/BiliExtractor.Updater.csproj',
+            'BiliExtractor.Tests/BiliExtractor.Tests.csproj'
+          )
+          foreach ($project in $projects) {
+            dotnet build $project -c Release --no-restore
+            if ($LASTEXITCODE -ne 0) { throw "独立构建失败：$project" }
+          }
+
+      - name: 测试
+        run: dotnet test BiliExtractor.sln -c Release --no-build
+
+      - name: 获取独立 FFmpeg
+        shell: pwsh
+        run: ./scripts/fetch-ffmpeg.ps1
+
+      - name: 发布 Windows x64 便携包
+        shell: pwsh
+        run: ./scripts/publish-native.ps1 -SkipFfmpegFetch
+
+      - name: 校验发布产物
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem artifacts -Filter 'bili-extractor-native-*-win-x64.zip' | Select-Object -First 1
+          if ($null -eq $zip) { throw '未生成原生发布 ZIP' }
+
+          $publish = Get-ChildItem artifacts -Directory -Filter 'bili-extractor-native-*-win-x64' | Select-Object -First 1
+          if ($null -eq $publish) { throw '未生成发布目录' }
+
+          $exe = Join-Path $publish.FullName 'BiliExtractor.Desktop.exe'
+          $ffmpeg = Join-Path $publish.FullName 'tools\ffmpeg\win-x64\ffmpeg.exe'
+          if (!(Test-Path -LiteralPath $exe)) { throw '发布包缺少主程序' }
+          if (!(Test-Path -LiteralPath $ffmpeg)) { throw '发布包缺少 FFmpeg' }
+          if (Test-Path -LiteralPath (Join-Path $publish.FullName 'node_modules')) { throw '发布包包含 node_modules' }
+
+          $versionOutput = & $ffmpeg -version 2>&1
+          $ffmpegExitCode = $LASTEXITCODE
+          $versionLine = ($versionOutput | Select-Object -First 1)
+          if ($ffmpegExitCode -ne 0 -or $versionLine -notmatch '^ffmpeg version ') {
+            throw '发布包内 FFmpeg 无法运行'
+          }
+
+          $sumFile = Join-Path artifacts 'SHA256SUMS-native.txt'
+          if (!(Test-Path -LiteralPath $sumFile)) { throw '缺少 SHA256SUMS-native.txt' }
+          $hash = (Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if (-not (Select-String -LiteralPath $sumFile -SimpleMatch $hash)) {
+            throw 'SHA256 校验文件与实际 ZIP 不一致'
+          }
+
+          Write-Host "ZIP: $($zip.Name)"
+          Write-Host "SHA256: $hash"
+          Write-Host "FFmpeg: $versionLine"
+
+      - name: 上传 CI 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: bili-extractor-native-ci-win-x64
+          path: |
+            artifacts/bili-extractor-native-*-win-x64.zip
+            artifacts/SHA256SUMS-native.txt
+          if-no-files-found: error
+          retention-days: 14

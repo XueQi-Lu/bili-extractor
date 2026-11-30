@@ -1,24 +1,23 @@
-# 依赖（体积大，别人 clone 后 npm install 即可）
-node_modules/
+# .NET 构建产物
+bin/
+obj/
+TestResults/
+*.user
+.vs/
 
-# 本地配置：含加密后的登录凭证与用户信息，绝不入库
-config.json
-config.json.*
-
-# 下载产物
-downloads/*
-!downloads/.gitkeep
-
-# 日志与临时文件
-*.log
-*.part
-*.tmp
-.DS_Store
-Thumbs.db
-
-# 编辑器
+# 编辑器与系统临时文件
 .vscode/
 .idea/
+.DS_Store
+Thumbs.db
+*.log
 
-# 打包产物（npm run pack 生成）
-dist/
+# 下载中间文件
+*.part
+*.tmp
+
+# 原生版发布产物与 FFmpeg 二进制（由 scripts/fetch-ffmpeg.ps1 获取）
+artifacts/
+tools/ffmpeg/**/ffmpeg
+tools/ffmpeg/**/ffmpeg.exe
+tools/ffmpeg/**/*.sha256
