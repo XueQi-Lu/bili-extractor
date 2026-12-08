@@ -5,7 +5,7 @@
 
 哔哩提取器是一个 Windows 桌面工具：粘贴 B 站链接，将视频、音频或封面保存到本机。当前仓库只包含 **Avalonia 12 + .NET 8 原生桌面版**，不依赖浏览器或本地 Web 服务。
 
-- 当前正式版本：**v1.0.0**
+- 当前正式版本：**v1.1.0**
 - 下载：[GitHub Releases](https://github.com/XueQi-Lu/bili-extractor/releases)
 - 平台：Windows 10 / 11 x64
 - 旧 Web / Electron 版本已停止维护；历史 `v2.x` Release 与 Tag 保留
