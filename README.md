@@ -1,12 +1,12 @@
 # 哔哩提取器（原生版）
 
-[![Native .NET CI](https://github.com/ailciat/bili-extractor/actions/workflows/dotnet-ci.yml/badge.svg)](https://github.com/ailciat/bili-extractor/actions/workflows/dotnet-ci.yml)
+[![Native .NET CI](https://github.com/XueQi-Lu/bili-extractor/actions/workflows/dotnet-ci.yml/badge.svg)](https://github.com/XueQi-Lu/bili-extractor/actions/workflows/dotnet-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1976d2.svg)](LICENSE)
 
 哔哩提取器是一个 Windows 桌面工具：粘贴 B 站链接，将视频、音频或封面保存到本机。当前仓库只包含 **Avalonia 12 + .NET 8 原生桌面版**，不依赖浏览器或本地 Web 服务。
 
 - 当前正式版本：**v1.0.0**
-- 下载：[GitHub Releases](https://github.com/ailciat/bili-extractor/releases)
+- 下载：[GitHub Releases](https://github.com/XueQi-Lu/bili-extractor/releases)
 - 平台：Windows 10 / 11 x64
 - 旧 Web / Electron 版本已停止维护；历史 `v2.x` Release 与 Tag 保留
 

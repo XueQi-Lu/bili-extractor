@@ -21,7 +21,7 @@ public sealed class GitHubUpdateClient : IDisposable
 
     public GitHubUpdateClient(
         HttpClient? httpClient = null,
-        string owner = "ailciat",
+        string owner = "XueQi-Lu",
         string repository = "bili-extractor")
     {
         _owner = owner;

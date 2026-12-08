@@ -22,22 +22,22 @@ public class UpdateClientTests
           {
             "tag_name": "native-v1.2.0-rc.1", "draft": false, "prerelease": true,
             "assets": [
-              { "name": "bili-extractor-native-1.2.0-rc.1-win-x64.zip", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.2.0-rc.1/rc.zip", "size": 1 },
-              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.2.0-rc.1/rc.sha", "size": 1 }
+              { "name": "bili-extractor-native-1.2.0-rc.1-win-x64.zip", "browser_download_url": "https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v1.2.0-rc.1/rc.zip", "size": 1 },
+              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v1.2.0-rc.1/rc.sha", "size": 1 }
             ]
           },
           {
             "tag_name": "native-v1.3.0", "draft": true, "prerelease": false,
             "assets": [
-              { "name": "bili-extractor-native-1.3.0-win-x64.zip", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.3.0/draft.zip", "size": 1 },
-              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.3.0/draft.sha", "size": 1 }
+              { "name": "bili-extractor-native-1.3.0-win-x64.zip", "browser_download_url": "https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v1.3.0/draft.zip", "size": 1 },
+              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v1.3.0/draft.sha", "size": 1 }
             ]
           },
           {
             "tag_name": "native-v1.1.0", "draft": false, "prerelease": false, "name": "正式版", "body": "更新说明",
             "assets": [
-              { "name": "bili-extractor-native-1.1.0-win-x64.zip", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.1.0/zip", "size": 10 },
-              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.1.0/sha", "size": 10 }
+              { "name": "bili-extractor-native-1.1.0-win-x64.zip", "browser_download_url": "https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v1.1.0/zip", "size": 10 },
+              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v1.1.0/sha", "size": 10 }
             ]
           },
           {
@@ -67,8 +67,8 @@ public class UpdateClientTests
           {
             "tag_name": "native-v1.0.0", "draft": false, "prerelease": false,
             "assets": [
-              { "name": "bili-extractor-native-1.0.0-win-x64.zip", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.1.0/zip", "size": 10 },
-              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.1.0/sha", "size": 10 }
+              { "name": "bili-extractor-native-1.0.0-win-x64.zip", "browser_download_url": "https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v1.1.0/zip", "size": 10 },
+              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v1.1.0/sha", "size": 10 }
             ]
           }
         ]
@@ -404,8 +404,8 @@ public class UpdateClientTests
                 "draft": false,
                 "prerelease": false,
                 "assets": [
-                  { "name": "bili-extractor-native-9.9.9-win-x64.zip", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v9.9.9/bili-extractor-native-9.9.9-win-x64.zip", "size": 100 },
-                  { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v9.9.9/SHA256SUMS-native.txt", "size": 64 }
+                  { "name": "bili-extractor-native-9.9.9-win-x64.zip", "browser_download_url": "https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v9.9.9/bili-extractor-native-9.9.9-win-x64.zip", "size": 100 },
+                  { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v9.9.9/SHA256SUMS-native.txt", "size": 64 }
                 ]
               }
             ]
@@ -441,8 +441,8 @@ public class UpdateClientTests
             "draft": false,
             "prerelease": false,
             "assets": [
-              { "name": "bili-extractor-native-1.3.0-win-x64.zip", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.3.0/bili-extractor-native-1.3.0-win-x64.zip", "size": 100 },
-              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.3.0/SHA256SUMS-native.txt", "size": 64 }
+              { "name": "bili-extractor-native-1.3.0-win-x64.zip", "browser_download_url": "https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v1.3.0/bili-extractor-native-1.3.0-win-x64.zip", "size": 100 },
+              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v1.3.0/SHA256SUMS-native.txt", "size": 64 }
             ]
           }
         ]
@@ -519,8 +519,8 @@ public class UpdateClientTests
         "native-v1.1.0",
         "更新",
         "说明",
-        new UpdateAsset(ZipName, new Uri("https://github.com/ailciat/bili-extractor/releases/download/native-v1.1.0/zip"), 0),
-        new UpdateAsset(ShaName, new Uri("https://github.com/ailciat/bili-extractor/releases/download/native-v1.1.0/sha"), 0));
+        new UpdateAsset(ZipName, new Uri("https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v1.1.0/zip"), 0),
+        new UpdateAsset(ShaName, new Uri("https://github.com/XueQi-Lu/bili-extractor/releases/download/native-v1.1.0/sha"), 0));
 
     private static string NewTempDirectory()
     {
