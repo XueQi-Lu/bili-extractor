@@ -56,7 +56,7 @@ public static class UpdateInstaller
         => Install(
             request,
             log,
-            (source, destination) => File.Copy(source, destination, overwrite: true),
+            (source, destination) => CopyFileWithRetry(source, destination),
             UpdatePackageLimits.Default);
 
     internal static UpdateInstallResult Install(
@@ -97,9 +97,10 @@ public static class UpdateInstaller
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var backup = Path.GetFullPath(request.BackupDirectory)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (backup.StartsWith(target + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(backup, target, StringComparison.OrdinalIgnoreCase)
+            || backup.StartsWith(target + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
         {
-            return new UpdateInstallResult(false, false, "备份目录不能位于程序目录内。", null);
+            return new UpdateInstallResult(false, false, "备份目录不能与程序目录相同或位于程序目录内。", null);
         }
 
         var staging = Path.Combine(
@@ -110,7 +111,12 @@ public static class UpdateInstaller
         try
         {
             Directory.CreateDirectory(staging);
-            ZipFile.ExtractToDirectory(request.ZipPath, staging, overwriteFiles: true);
+            var extractError = ExtractArchiveWithLimits(request.ZipPath, staging, limits);
+            if (extractError is not null)
+            {
+                return new UpdateInstallResult(false, false, extractError, null);
+            }
+
             var root = ResolvePackageRoot(staging);
 
             foreach (var relative in RequiredFiles)
@@ -245,7 +251,7 @@ public static class UpdateInstaller
                 var path = Path.Combine(target, relative);
                 if (File.Exists(path))
                 {
-                    File.Delete(path);
+                    DeleteFileWithRetry(path);
                 }
             }
 
@@ -264,7 +270,7 @@ public static class UpdateInstaller
                 }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                File.Copy(source, destination, overwrite: true);
+                CopyFileWithRetry(source, destination);
             }
 
             log?.Invoke("旧版本文件已恢复。");
@@ -274,6 +280,104 @@ public static class UpdateInstaller
         {
             log?.Invoke($"恢复旧版本失败：{ex.Message}");
             return false;
+        }
+    }
+
+    private static string? ExtractArchiveWithLimits(
+        string zipPath,
+        string stagingDirectory,
+        UpdatePackageLimits limits)
+    {
+        var stagingRoot = Path.GetFullPath(stagingDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        var extractedBytes = 0L;
+        var buffer = new byte[81920];
+
+        using var archive = ZipFile.OpenRead(zipPath);
+        foreach (var entry in archive.Entries)
+        {
+            if (!IsSafeEntryName(entry.FullName))
+            {
+                return $"更新包包含不安全的路径：{entry.FullName}";
+            }
+
+            var destinationPath = Path.GetFullPath(Path.Combine(stagingDirectory, entry.FullName));
+            if (!destinationPath.StartsWith(stagingRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"更新包包含越界路径：{entry.FullName}";
+            }
+
+            if (entry.FullName.EndsWith("/", StringComparison.Ordinal)
+                || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
+            {
+                Directory.CreateDirectory(destinationPath);
+                continue;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+            using var entryStream = entry.Open();
+            using var output = new FileStream(
+                destinationPath,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                buffer.Length);
+
+            while (true)
+            {
+                var read = entryStream.Read(buffer, 0, buffer.Length);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                extractedBytes += read;
+                if (extractedBytes > limits.MaxExtractedBytes)
+                {
+                    return "更新包实际解压体积超过允许上限，未修改任何文件。";
+                }
+
+                output.Write(buffer, 0, read);
+            }
+        }
+
+        return null;
+    }
+
+    private static void CopyFileWithRetry(string source, string destination)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Copy(source, destination, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < 3 && ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(150 * (attempt + 1));
+            }
+        }
+    }
+
+    private static void DeleteFileWithRetry(string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+
+                return;
+            }
+            catch (Exception ex) when (attempt < 3 && ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(150 * (attempt + 1));
+            }
         }
     }
 

@@ -6,12 +6,16 @@ namespace BiliExtractor.Tests;
 public class BiliErrorMapperTests
 {
     [Theory]
+    [InlineData(-101, BiliErrorKind.LoginRequired)]
     [InlineData(-400, BiliErrorKind.NotFound)]
     [InlineData(-404, BiliErrorKind.NotFound)]
     [InlineData(62002, BiliErrorKind.NotFound)]
     [InlineData(62004, BiliErrorKind.NotFound)]
+    [InlineData(62012, BiliErrorKind.Forbidden)]
     [InlineData(-403, BiliErrorKind.Forbidden)]
     [InlineData(-352, BiliErrorKind.RiskControl)]
+    [InlineData(-412, BiliErrorKind.RiskControl)]
+    [InlineData(-509, BiliErrorKind.RiskControl)]
     [InlineData(-10403, BiliErrorKind.RegionRestricted)]
     [InlineData(10403, BiliErrorKind.RegionRestricted)]
     [InlineData(87007, BiliErrorKind.ChargingExclusive)]
@@ -37,6 +41,7 @@ public class BiliErrorMapperTests
 
     [Theory]
     [InlineData(412, BiliErrorKind.RiskControl)]
+    [InlineData(429, BiliErrorKind.RiskControl)]
     [InlineData(403, BiliErrorKind.Forbidden)]
     [InlineData(404, BiliErrorKind.NotFound)]
     [InlineData(500, BiliErrorKind.Network)]

@@ -36,8 +36,7 @@ public sealed class AesFileCredentialBackend : ICredentialBackend
         Directory.CreateDirectory(_directory);
         var key = EnsureKey();
         var encrypted = CredentialProtector.Encrypt(payload, key);
-        File.WriteAllBytes(_credentialPath, encrypted);
-        RestrictToOwner(_credentialPath);
+        WriteAtomicFile(_credentialPath, encrypted);
         return Task.CompletedTask;
     }
 
@@ -68,9 +67,33 @@ public sealed class AesFileCredentialBackend : ICredentialBackend
         }
 
         var key = CredentialProtector.GenerateKey();
-        File.WriteAllBytes(_keyPath, key);
-        RestrictToOwner(_keyPath);
+        WriteAtomicFile(_keyPath, key);
         return key;
+    }
+
+    private static void WriteAtomicFile(string targetPath, byte[] bytes)
+    {
+        var temporaryPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllBytes(temporaryPath, bytes);
+            RestrictToOwner(temporaryPath);
+            File.Move(temporaryPath, targetPath, overwrite: true);
+            temporaryPath = null;
+        }
+        finally
+        {
+            if (temporaryPath is not null && File.Exists(temporaryPath))
+            {
+                try
+                {
+                    File.Delete(temporaryPath);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
     }
 
     private byte[] ReadKey()

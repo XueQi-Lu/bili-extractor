@@ -264,6 +264,88 @@ public class BiliApiClientTests
         Assert.Contains("试看", result.Notice);
     }
 
+    [Fact]
+    public async Task ProbePlayback_DolbyAudioAsArray_ParsesDolbyTrack()
+    {
+        const string dashWithArrayDolby =
+            """{"code":0,"data":{"dash":{"video":[{"id":80,"baseUrl":"https://cdn.example/v80.m4s","bandwidth":2000000,"codecs":"avc1","width":1920,"height":1080}],"audio":[{"id":30280,"baseUrl":"https://cdn.example/a192.m4s","bandwidth":192000,"codecs":"mp4a"}],"dolby":{"audio":[{"id":30250,"baseUrl":"https://cdn.example/dolby-arr.m4s","bandwidth":448000}]}}}}""";
+
+        var fake = new FakeBiliTransport()
+            .Route("fnval=4048", dashWithArrayDolby)
+            .Route("fnval=1", DurlBody);
+        using var client = new BiliApiClient(fake);
+        client.SetCredential(new BiliCredential { SessData = "valid-sess" });
+
+        var result = await client.ProbePlaybackAsync(
+            new BiliLink { Kind = LinkKind.Video, Bvid = "BV1GJ411x7h7" },
+            new EpisodeItem { Cid = 111 });
+
+        Assert.Contains(result.AudioQualities, a => a.Id == 30250);
+        Assert.Contains(result.DashAudioStreams, a => a.Id == 30250 && a.Url == "https://cdn.example/dolby-arr.m4s");
+    }
+
+    [Fact]
+    public async Task EnsureGuestCookies_TransientSpiFailure_RetriesOnSubsequentRequest()
+    {
+        var spiAttempts = 0;
+        var fake = new FakeBiliTransport
+        {
+            SpiHandler = () =>
+            {
+                spiAttempts++;
+                return spiAttempts == 1
+                    ? FakeBiliTransport.Json("{}", statusCode: 500)
+                    : FakeBiliTransport.Json("""{"code":0,"data":{"b_3":"recovered-b3","b_4":"recovered-b4"}}""");
+            },
+        }.Route("/x/web-interface/wbi/view", VideoBody);
+
+        using var client = new BiliApiClient(fake);
+
+        await client.ResolveAsync(new BiliLink { Kind = LinkKind.Video, Bvid = "BV1GJ411x7h7" });
+        Assert.False(fake.Cookies.ContainsKey("buvid3"));
+
+        await client.ResolveAsync(new BiliLink { Kind = LinkKind.Video, Bvid = "BV1GJ411x7h7" });
+        Assert.Equal("recovered-b3", fake.Cookies["buvid3"]);
+        Assert.Equal("recovered-b4", fake.Cookies["buvid4"]);
+        Assert.Equal(2, fake.SpiRequestCount);
+    }
+
+    [Fact]
+    public async Task ResolveVideo_WithUgcSeason_ParsesCollectionEpisodes()
+    {
+        const string collectionVideoBody =
+            """{"code":0,"message":"0","data":{"bvid":"BV1GJ411x7h7","aid":170001,"title":"合集单集","pic":"http://i0.hdslb.com/c.jpg","duration":60,"owner":{"name":"合集 UP"},"pages":[{"cid":111,"page":1,"part":"P1","duration":60}],"ugc_season":{"title":"完整合集","sections":[{"episodes":[{"aid":170001,"cid":111,"bvid":"BV1GJ411x7h7","title":"第1期","arc":{"duration":60}},{"aid":170002,"cid":222,"bvid":"BV1dw1gzDErU","title":"第2期","arc":{"duration":120}}]}]}}}""";
+
+        var fake = new FakeBiliTransport().Route("/x/web-interface/wbi/view", collectionVideoBody);
+        using var client = new BiliApiClient(fake);
+
+        var metadata = await client.ResolveAsync(new BiliLink { Kind = LinkKind.Video, Bvid = "BV1GJ411x7h7" });
+
+        Assert.Equal(2, metadata.Episodes.Count);
+        Assert.Equal("第1期", metadata.Episodes[0].Title);
+        Assert.Equal("BV1GJ411x7h7", metadata.Episodes[0].Bvid);
+        Assert.Equal("第2期", metadata.Episodes[1].Title);
+        Assert.Equal("BV1dw1gzDErU", metadata.Episodes[1].Bvid);
+        Assert.Equal(TimeSpan.FromSeconds(120), metadata.Episodes[1].Duration);
+    }
+
+    [Fact]
+    public async Task ResolveSeason_WithExtraSections_AppendsExtraEpisodes()
+    {
+        const string seasonWithSections =
+            """{"code":0,"message":"success","result":{"season_id":33415,"season_title":"测试番剧","cover":"http://i0.hdslb.com/b.png","episodes":[{"id":101,"cid":1001,"aid":1,"bvid":"BV1GJ411x7h7","title":"第1话","long_title":"正片一","duration":1400000}],"section":[{"title":"PV","episodes":[{"id":201,"cid":2001,"aid":2,"bvid":"BV1dw1gzDErU","title":"PV1","long_title":"先导预告","duration":90000}]}]}}""";
+
+        var fake = new FakeBiliTransport().Route("/pgc/view/web/season", seasonWithSections);
+        using var client = new BiliApiClient(fake);
+
+        var metadata = await client.ResolveAsync(new BiliLink { Kind = LinkKind.BangumiSeason, SeasonId = 33415 });
+
+        Assert.Equal(2, metadata.Episodes.Count);
+        Assert.Equal("正片一", metadata.Episodes[0].Title);
+        Assert.Equal("[PV] 先导预告", metadata.Episodes[1].Title);
+        Assert.Equal(201, metadata.Episodes[1].EpisodeId);
+    }
+
     private static FakeBiliTransport PlaybackTransport()
         => new FakeBiliTransport()
             .Route("fnval=4048", DashBody)

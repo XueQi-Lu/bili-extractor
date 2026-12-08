@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using BiliExtractor.Core.Downloading;
 using BiliExtractor.Core.Models;
@@ -10,10 +11,13 @@ namespace BiliExtractor.Desktop.ViewModels;
 
 public sealed partial class ParsedVideoViewModel : ObservableObject, IDisposable
 {
+    private const int MaxEpisodeResolveConcurrency = 3;
+    private static readonly TimeSpan PlaybackCacheTtl = TimeSpan.FromMinutes(20);
+
     private readonly BiliSession _session;
     private readonly IThumbnailService _thumbnailService;
     private readonly Func<ParsedVideoViewModel, Task> _addToQueue;
-    private readonly Dictionary<long, PlaybackInfo> _playbackCache = new();
+    private readonly ConcurrentDictionary<long, CachedPlayback> _playbackCache = new();
     private readonly object _probeGate = new();
     private ProbeOperation? _probeOperation;
     private TaskCompletionSource? _probeCompletion;
@@ -42,8 +46,51 @@ public sealed partial class ParsedVideoViewModel : ObservableObject, IDisposable
 
         if (Episodes.Count > 0)
         {
-            Episodes[0].IsSelected = true;
+            var initial = SelectInitialEpisode(link, Episodes);
+            initial.IsSelected = true;
         }
+    }
+
+    private static ParsedEpisodeViewModel SelectInitialEpisode(
+        BiliLink link,
+        IReadOnlyList<ParsedEpisodeViewModel> episodes)
+    {
+        if (link.Kind == LinkKind.BangumiEpisode && link.EpisodeId is long episodeId && episodeId > 0)
+        {
+            var byEpisodeId = episodes.FirstOrDefault(item => item.Episode.EpisodeId == episodeId);
+            if (byEpisodeId is not null)
+            {
+                return byEpisodeId;
+            }
+        }
+
+        if (link.Kind == LinkKind.Video
+            && !string.IsNullOrWhiteSpace(link.Bvid)
+            && episodes.Any(item => !string.Equals(item.Episode.Bvid, link.Bvid, StringComparison.OrdinalIgnoreCase)))
+        {
+            var byBvid = episodes.FirstOrDefault(item =>
+                string.Equals(item.Episode.Bvid, link.Bvid, StringComparison.OrdinalIgnoreCase));
+            if (byBvid is not null)
+            {
+                return byBvid;
+            }
+        }
+
+        if (link.Page is int page && page > 0)
+        {
+            var byIndex = episodes.FirstOrDefault(item => item.Episode.Index == page);
+            if (byIndex is not null)
+            {
+                return byIndex;
+            }
+
+            if (page <= episodes.Count)
+            {
+                return episodes[page - 1];
+            }
+        }
+
+        return episodes[0];
     }
 
     public BiliLink Link { get; }
@@ -91,8 +138,8 @@ public sealed partial class ParsedVideoViewModel : ObservableObject, IDisposable
         {
             CoverThumbnailPath = await _thumbnailService.GetThumbnailAsync(
                 Metadata.CoverUrl,
-                160,
-                90,
+                256,
+                144,
                 cancellationToken);
         }
         catch (Exception)
@@ -229,7 +276,7 @@ public sealed partial class ParsedVideoViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            _playbackCache[target.Episode.Cid] = playback;
+            _playbackCache[target.Episode.Cid] = new CachedPlayback(playback, DateTimeOffset.UtcNow);
             ApplyPlayback(playback);
         }
         catch (OperationCanceledException) when (operation.IsCancellationRequested)
@@ -294,7 +341,8 @@ public sealed partial class ParsedVideoViewModel : ObservableObject, IDisposable
     public async Task<IReadOnlyList<DownloadRequest>> BuildRequestsAsync(
         ExtractMode mode,
         string downloadDirectory,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        VideoCodecPreference codecPreference = VideoCodecPreference.Auto)
     {
         if (mode == ExtractMode.Cover)
         {
@@ -311,62 +359,114 @@ public sealed partial class ParsedVideoViewModel : ObservableObject, IDisposable
             throw new BiliException(BiliErrorKind.Unsupported, "请至少选择一集。");
         }
 
-        var requests = new List<DownloadRequest>(selected.Count);
+        var selectedQualityId = SelectedQuality?.Id;
+        var selectedAudioId = SelectedAudio?.Id;
 
-        foreach (var episode in selected)
+        if (selected.Count == 1)
         {
-            var playback = await GetPlaybackAsync(episode, cancellationToken);
-
-            if (mode == ExtractMode.Audio)
-            {
-                requests.Add(DownloadRequestFactory.FromAudio(
-                    Metadata,
-                    episode,
-                    playback,
-                    SelectedAudio?.Id,
-                    downloadDirectory));
-                continue;
-            }
-
-            var requestedQualityId = SelectedQuality?.Id ?? playback.DefaultQualityId;
-            var quality = playback.VideoQualities.FirstOrDefault(option => option.Id == requestedQualityId)
-                ?? playback.VideoQualities.FirstOrDefault(option => option.IsDefault)
-                ?? playback.VideoQualities.FirstOrDefault()
-                ?? throw new BiliException(BiliErrorKind.Unsupported, "当前分集没有可下载的清晰度。");
-
-            if (quality.StreamMode == StreamMode.Dash)
-            {
-                requests.Add(DownloadRequestFactory.FromPlayback(
-                    Metadata,
-                    episode,
-                    playback,
-                    quality.Id,
-                    audioId: null,
-                    downloadDirectory));
-            }
-            else if (quality.Id == playback.DefaultQualityId && playback.MergedVideoUrls.Count > 0)
-            {
-                requests.Add(DownloadRequestFactory.FromPlayback(
-                    Metadata,
-                    episode,
-                    playback,
-                    quality.Id,
-                    audioId: null,
-                    downloadDirectory));
-            }
-            else
-            {
-                var url = await _session.Api.GetMergedVideoUrlAsync(Link, episode, quality.Id, cancellationToken);
-                requests.Add(DownloadRequest.Video(
-                    Metadata.Title,
-                    quality.Label,
-                    url,
-                    episode,
-                    downloadDirectory));
-            }
+            var single = await BuildEpisodeRequestAsync(
+                selected[0],
+                mode,
+                downloadDirectory,
+                selectedQualityId,
+                selectedAudioId,
+                codecPreference,
+                cancellationToken);
+            return new[] { single };
         }
 
-        return requests;
+        var ordered = new DownloadRequest[selected.Count];
+        using var gate = new SemaphoreSlim(Math.Min(MaxEpisodeResolveConcurrency, selected.Count));
+        var tasks = new Task[selected.Count];
+
+        for (var index = 0; index < selected.Count; index++)
+        {
+            var episodeIndex = index;
+            var episode = selected[index];
+            tasks[index] = Task.Run(async () =>
+            {
+                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    ordered[episodeIndex] = await BuildEpisodeRequestAsync(
+                        episode,
+                        mode,
+                        downloadDirectory,
+                        selectedQualityId,
+                        selectedAudioId,
+                        codecPreference,
+                        cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }, cancellationToken);
+        }
+
+        await Task.WhenAll(tasks);
+        return ordered;
+    }
+
+    private async Task<DownloadRequest> BuildEpisodeRequestAsync(
+        EpisodeItem episode,
+        ExtractMode mode,
+        string downloadDirectory,
+        int? selectedQualityId,
+        int? selectedAudioId,
+        VideoCodecPreference codecPreference,
+        CancellationToken cancellationToken)
+    {
+        var playback = await GetPlaybackAsync(episode, cancellationToken).ConfigureAwait(false);
+
+        if (mode == ExtractMode.Audio)
+        {
+            return DownloadRequestFactory.FromAudio(
+                Metadata,
+                episode,
+                playback,
+                selectedAudioId,
+                downloadDirectory);
+        }
+
+        var requestedQualityId = selectedQualityId ?? playback.DefaultQualityId;
+        var quality = playback.VideoQualities.FirstOrDefault(option => option.Id == requestedQualityId)
+            ?? playback.VideoQualities.FirstOrDefault(option => option.IsDefault)
+            ?? playback.VideoQualities.FirstOrDefault()
+            ?? throw new BiliException(BiliErrorKind.Unsupported, "当前分集没有可下载的清晰度。");
+
+        if (quality.StreamMode == StreamMode.Dash)
+        {
+            return DownloadRequestFactory.FromPlayback(
+                Metadata,
+                episode,
+                playback,
+                quality.Id,
+                audioId: null,
+                downloadDirectory,
+                codecPreference);
+        }
+
+        if (quality.Id == playback.DefaultQualityId && playback.MergedVideoUrls.Count > 0)
+        {
+            return DownloadRequestFactory.FromPlayback(
+                Metadata,
+                episode,
+                playback,
+                quality.Id,
+                audioId: null,
+                downloadDirectory);
+        }
+
+        var url = await _session.Api
+            .GetMergedVideoUrlAsync(Link, episode, quality.Id, cancellationToken)
+            .ConfigureAwait(false);
+        return DownloadRequest.Video(
+            Metadata.Title,
+            quality.Label,
+            url,
+            episode,
+            downloadDirectory);
     }
 
     public void SelectAllEpisodes() => BulkSelect(_ => true);
@@ -440,15 +540,18 @@ public sealed partial class ParsedVideoViewModel : ObservableObject, IDisposable
 
     private async Task<PlaybackInfo> GetPlaybackAsync(EpisodeItem episode, CancellationToken cancellationToken)
     {
-        if (_playbackCache.TryGetValue(episode.Cid, out var cached))
+        if (_playbackCache.TryGetValue(episode.Cid, out var cached)
+            && DateTimeOffset.UtcNow - cached.CachedAt < PlaybackCacheTtl)
         {
-            return cached;
+            return cached.Playback;
         }
 
-        var playback = await _session.Api.ProbePlaybackAsync(Link, episode, cancellationToken);
-        _playbackCache[episode.Cid] = playback;
+        var playback = await _session.Api.ProbePlaybackAsync(Link, episode, cancellationToken).ConfigureAwait(false);
+        _playbackCache[episode.Cid] = new CachedPlayback(playback, DateTimeOffset.UtcNow);
         return playback;
     }
+
+    private sealed record CachedPlayback(PlaybackInfo Playback, DateTimeOffset CachedAt);
 
     private void ApplyPlayback(PlaybackInfo playback)
     {

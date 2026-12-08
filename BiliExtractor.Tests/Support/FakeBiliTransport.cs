@@ -15,6 +15,8 @@ internal sealed class FakeBiliTransport : IBiliHttpTransport
 
     public int SpiRequestCount { get; private set; }
 
+    public Func<BiliHttpResponse>? SpiHandler { get; set; }
+
     public List<Uri> Requests { get; } = new();
 
     public Dictionary<string, string> Cookies { get; } = new(StringComparer.Ordinal);
@@ -40,7 +42,10 @@ internal sealed class FakeBiliTransport : IBiliHttpTransport
         if (url.Contains("/x/frontend/finger/spi", StringComparison.Ordinal))
         {
             SpiRequestCount++;
-            return Task.FromResult(Json("""{"code":0,"data":{"b_3":"guest-b3","b_4":"guest-b4"}}"""));
+            var response = SpiHandler is not null
+                ? SpiHandler()
+                : Json("""{"code":0,"data":{"b_3":"guest-b3","b_4":"guest-b4"}}""");
+            return Task.FromResult(response);
         }
 
         if (url.Contains("/x/web-interface/nav", StringComparison.Ordinal))

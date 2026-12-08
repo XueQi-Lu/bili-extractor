@@ -8,29 +8,47 @@ public sealed class ThumbnailImageCache : IDisposable
 
     public static ThumbnailImageCache Shared { get; } = new();
 
+    private readonly object _gate = new();
     private readonly Dictionary<string, CacheEntry> _entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly LinkedList<string> _lru = new();
     private readonly List<WeakReference<Bitmap>> _known = new();
     private bool _disposed;
 
-    public int Count => _entries.Count;
+    public int Count
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _entries.Count;
+            }
+        }
+    }
 
     public Bitmap? Get(string path)
     {
-        if (_disposed || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        if (string.IsNullOrWhiteSpace(path))
         {
             return null;
         }
 
-        if (_entries.TryGetValue(path, out var existing))
+        lock (_gate)
         {
-            if (existing.Reference.TryGetTarget(out var cached))
+            if (_disposed)
             {
-                Touch(existing);
-                return cached;
+                return null;
             }
 
-            Remove(path);
+            if (_entries.TryGetValue(path, out var existing))
+            {
+                Touch(existing);
+                return existing.Bitmap;
+            }
+        }
+
+        if (!File.Exists(path))
+        {
+            return null;
         }
 
         Bitmap bitmap;
@@ -43,17 +61,38 @@ public sealed class ThumbnailImageCache : IDisposable
             return null;
         }
 
-        var node = _lru.AddFirst(path);
-        _entries[path] = new CacheEntry(new WeakReference<Bitmap>(bitmap), node);
-        _known.Add(new WeakReference<Bitmap>(bitmap));
-        TrimKnown();
-        TrimToCapacity();
-        return bitmap;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                bitmap.Dispose();
+                return null;
+            }
+
+            if (_entries.TryGetValue(path, out var existing))
+            {
+                bitmap.Dispose();
+                Touch(existing);
+                return existing.Bitmap;
+            }
+
+            var node = _lru.AddFirst(path);
+            _entries[path] = new CacheEntry(bitmap, node);
+            _known.Add(new WeakReference<Bitmap>(bitmap));
+            TrimKnown();
+            TrimToCapacity();
+            return bitmap;
+        }
     }
 
     public void Release(string? path)
     {
-        if (!string.IsNullOrWhiteSpace(path))
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        lock (_gate)
         {
             Remove(path);
         }
@@ -61,9 +100,15 @@ public sealed class ThumbnailImageCache : IDisposable
 
     public void Release(IEnumerable<string?> paths)
     {
-        foreach (var path in paths)
+        lock (_gate)
         {
-            Release(path);
+            foreach (var path in paths)
+            {
+                if (!string.IsNullOrWhiteSpace(path))
+                {
+                    Remove(path);
+                }
+            }
         }
     }
 
@@ -77,7 +122,7 @@ public sealed class ThumbnailImageCache : IDisposable
                 break;
             }
 
-            // 只移出缓存，不立即 Dispose：Image 控件可能仍引用该 Bitmap。
+            // 只移出强引用缓存，不立即 Dispose：Image 控件可能仍引用该 Bitmap。
             Remove(oldest.Value);
         }
     }
@@ -103,35 +148,39 @@ public sealed class ThumbnailImageCache : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
+        List<WeakReference<Bitmap>> toDispose;
+        lock (_gate)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            toDispose = new List<WeakReference<Bitmap>>(_known);
+            _entries.Clear();
+            _lru.Clear();
+            _known.Clear();
         }
 
-        _disposed = true;
-
-        foreach (var reference in _known)
+        foreach (var reference in toDispose)
         {
             if (reference.TryGetTarget(out var bitmap))
             {
                 bitmap.Dispose();
             }
         }
-
-        _entries.Clear();
-        _lru.Clear();
-        _known.Clear();
     }
 
     private sealed class CacheEntry
     {
-        public CacheEntry(WeakReference<Bitmap> reference, LinkedListNode<string> node)
+        public CacheEntry(Bitmap bitmap, LinkedListNode<string> node)
         {
-            Reference = reference;
+            Bitmap = bitmap;
             Node = node;
         }
 
-        public WeakReference<Bitmap> Reference { get; }
+        public Bitmap Bitmap { get; }
 
         public LinkedListNode<string> Node { get; }
     }

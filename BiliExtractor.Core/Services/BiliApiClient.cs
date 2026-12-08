@@ -39,8 +39,8 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
     private readonly bool _ownsTransport;
     private readonly bool _ownsWbiKeyProvider;
     private readonly SemaphoreSlim _guestGate = new(1, 1);
-    private bool _guestCookiesReady;
-    private BiliCredential? _credential;
+    private volatile bool _guestCookiesReady;
+    private volatile BiliCredential? _credential;
 
     public BiliApiClient(IBiliHttpTransport? transport = null, IWbiKeyProvider? wbiKeyProvider = null)
     {
@@ -143,28 +143,38 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
         var isLoggedIn = IsLoggedIn;
         var snapshot = new PlayUrlSnapshot();
 
-        var durlData = await GetPlaybackDataAsync(link, episode, fnval: 1, cancellationToken).ConfigureAwait(false);
+        // 并发请求 DURL 与 DASH 播放信息，将两次串行 RTT 缩短为单次 RTT。
+        var durlTask = GetPlaybackDataAsync(link, episode, fnval: 1, cancellationToken);
+        var dashTask = TryGetDashDataAsync(link, episode, cancellationToken);
+
+        JsonElement durlData;
+        try
+        {
+            durlData = await durlTask.ConfigureAwait(false);
+        }
+        catch
+        {
+            // 等待并吞掉并发 DASH 任务的非关键结果，避免产生未观察异常。
+            _ = await dashTask.ConfigureAwait(false);
+            throw;
+        }
+
         ApplyDurl(snapshot, durlData);
 
         string? notice = null;
-        var needsDash = !HasDash(durlData);
+        var (dashData, dashError) = await dashTask.ConfigureAwait(false);
 
-        if (needsDash)
-        {
-            try
-            {
-                var dashData = await GetPlaybackDataAsync(link, episode, fnval: 4048, cancellationToken)
-                    .ConfigureAwait(false);
-                ApplyDash(snapshot, dashData);
-            }
-            catch (BiliException ex)
-            {
-                notice = $"音频或高清档位探测失败：{ex.Message}";
-            }
-        }
-        else
+        if (HasDash(durlData))
         {
             ApplyDash(snapshot, durlData);
+        }
+        else if (dashData is { } validDash)
+        {
+            ApplyDash(snapshot, validDash);
+        }
+        else if (dashError is not null)
+        {
+            notice = $"音频或高清档位探测失败：{dashError.Message}";
         }
 
         if (snapshot.IsPreview)
@@ -174,6 +184,27 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
         }
 
         return QualitySelector.Build(snapshot, isLoggedIn, notice);
+    }
+
+    private async Task<(JsonElement? Data, BiliException? Error)> TryGetDashDataAsync(
+        BiliLink link,
+        EpisodeItem episode,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var dashData = await GetPlaybackDataAsync(link, episode, fnval: 4048, cancellationToken)
+                .ConfigureAwait(false);
+            return (dashData, null);
+        }
+        catch (BiliException ex)
+        {
+            return (null, ex);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return (null, null);
+        }
     }
 
     public async Task<string> GetMergedVideoUrlAsync(
@@ -318,6 +349,11 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
     {
         var uri = new Uri(BiliConstants.ApiBase + "/x/web-interface/nav");
         var (root, _) = await SendJsonAsync(uri, cancellationToken).ConfigureAwait(false);
+
+        if (_wbiKeyProvider is WbiKeyProvider wbiProvider)
+        {
+            wbiProvider.TrySeedFromNavPayload(root);
+        }
 
         var code = GetInt(root, "code");
         if (code is -101 or -400)
@@ -476,8 +512,6 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
                 return;
             }
 
-            _guestCookiesReady = true;
-
             try
             {
                 var response = await _transport.SendAsync(
@@ -513,6 +547,7 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
                 if (cookies.Count > 0)
                 {
                     _transport.SetCookies(cookies);
+                    _guestCookiesReady = true;
                 }
             }
             catch (BiliException)
@@ -683,12 +718,31 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
     {
         if (!dash.TryGetProperty(property, out var container)
             || container.ValueKind != JsonValueKind.Object
-            || !container.TryGetProperty("audio", out var audio)
-            || audio.ValueKind != JsonValueKind.Object)
+            || !container.TryGetProperty("audio", out var audio))
         {
             return;
         }
 
+        if (audio.ValueKind == JsonValueKind.Object)
+        {
+            TryAddAudioStream(snapshot, audio, fallbackId);
+            return;
+        }
+
+        if (audio.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in audio.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Object)
+                {
+                    TryAddAudioStream(snapshot, item, fallbackId);
+                }
+            }
+        }
+    }
+
+    private static void TryAddAudioStream(PlayUrlSnapshot snapshot, JsonElement audio, int fallbackId)
+    {
         var stream = ParseAudioStream(audio, fallbackId);
         if (stream is not null && !snapshot.DashAudios.Any(a => a.Id == stream.Id && a.Url == stream.Url))
         {
@@ -713,6 +767,8 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
             BackupUrl = GetFirstString(item, "backupUrl", "backup_url"),
             BackupUrls = ReadBackupUrls(item),
             Codecs = GetString(item, "codecs") ?? string.Empty,
+            CodecId = GetInt(item, "codecid"),
+            FrameRate = GetString(item, "frameRate") ?? GetString(item, "frame_rate") ?? string.Empty,
             Bandwidth = GetInt(item, "bandwidth"),
             Width = GetInt(item, "width"),
             Height = GetInt(item, "height"),
@@ -787,6 +843,15 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
             }
         }
 
+        if (episodes.Count <= 1)
+        {
+            var seasonEpisodes = ParseUgcSeasonEpisodes(data);
+            if (seasonEpisodes.Count > 1)
+            {
+                episodes = seasonEpisodes;
+            }
+        }
+
         if (episodes.Count == 0)
         {
             var cid = GetLong(data, "cid");
@@ -819,18 +884,118 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
         };
     }
 
+    private static List<EpisodeItem> ParseUgcSeasonEpisodes(JsonElement data)
+    {
+        var result = new List<EpisodeItem>();
+        if (!data.TryGetProperty("ugc_season", out var ugcSeason)
+            || ugcSeason.ValueKind != JsonValueKind.Object
+            || !ugcSeason.TryGetProperty("sections", out var sections)
+            || sections.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        var seenCids = new HashSet<long>();
+        var index = 1;
+
+        foreach (var section in sections.EnumerateArray())
+        {
+            if (section.ValueKind != JsonValueKind.Object
+                || !section.TryGetProperty("episodes", out var sectionEpisodes)
+                || sectionEpisodes.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            foreach (var item in sectionEpisodes.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var cid = GetLong(item, "cid");
+                if (cid <= 0 || !seenCids.Add(cid))
+                {
+                    continue;
+                }
+
+                var epAid = GetLong(item, "aid");
+                var epBvid = GetString(item, "bvid") ?? string.Empty;
+                var epTitle = GetString(item, "title");
+                var epDuration = 0L;
+
+                if (item.TryGetProperty("arc", out var arc) && arc.ValueKind == JsonValueKind.Object)
+                {
+                    epDuration = GetLong(arc, "duration");
+                    if (string.IsNullOrWhiteSpace(epTitle))
+                    {
+                        epTitle = GetString(arc, "title");
+                    }
+                }
+
+                if (epDuration <= 0 && item.TryGetProperty("page", out var page) && page.ValueKind == JsonValueKind.Object)
+                {
+                    epDuration = GetLong(page, "duration");
+                }
+
+                result.Add(new EpisodeItem
+                {
+                    Index = index++,
+                    Cid = cid,
+                    Aid = epAid,
+                    Bvid = epBvid,
+                    Title = string.IsNullOrWhiteSpace(epTitle) ? $"P{index - 1}" : epTitle,
+                    Duration = epDuration > 0 ? TimeSpan.FromSeconds(epDuration) : TimeSpan.Zero,
+                });
+            }
+        }
+
+        return result;
+    }
+
     private static VideoMetadata ParseSeasonMetadata(JsonElement data)
     {
         var title = GetString(data, "season_title") ?? GetString(data, "title") ?? "未命名番剧";
         var episodes = new List<EpisodeItem>();
+        var seenEpisodeIds = new HashSet<long>();
+        var seenCids = new HashSet<long>();
         var index = 1;
 
-        if (data.TryGetProperty("episodes", out var items) && items.ValueKind == JsonValueKind.Array)
+        void AppendBangumiEpisodes(JsonElement list, string? sectionTitle)
         {
-            foreach (var item in items.EnumerateArray())
+            if (list.ValueKind != JsonValueKind.Array)
             {
+                return;
+            }
+
+            foreach (var item in list.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
                 var cid = GetLong(item, "cid");
                 if (cid <= 0)
+                {
+                    continue;
+                }
+
+                var episodeId = GetLong(item, "id");
+                if (episodeId <= 0)
+                {
+                    episodeId = GetLong(item, "ep_id");
+                }
+
+                if (episodeId > 0)
+                {
+                    if (!seenEpisodeIds.Add(episodeId))
+                    {
+                        continue;
+                    }
+                }
+                else if (!seenCids.Add(cid))
                 {
                     continue;
                 }
@@ -841,13 +1006,12 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
                     ? longTitle
                     : !string.IsNullOrWhiteSpace(shortTitle) ? shortTitle : $"第 {index} 话";
 
-                var durationMs = GetLong(item, "duration");
-                var episodeId = GetLong(item, "id");
-                if (episodeId <= 0)
+                if (!string.IsNullOrWhiteSpace(sectionTitle))
                 {
-                    episodeId = GetLong(item, "ep_id");
+                    part = $"[{sectionTitle}] {part}";
                 }
 
+                var durationMs = GetLong(item, "duration");
                 episodes.Add(new EpisodeItem
                 {
                     Index = index,
@@ -860,6 +1024,26 @@ public sealed class BiliApiClient : IBiliApiClient, IDisposable
                 });
 
                 index++;
+            }
+        }
+
+        if (data.TryGetProperty("episodes", out var items))
+        {
+            AppendBangumiEpisodes(items, sectionTitle: null);
+        }
+
+        if (data.TryGetProperty("section", out var sections) && sections.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var section in sections.EnumerateArray())
+            {
+                if (section.ValueKind != JsonValueKind.Object
+                    || !section.TryGetProperty("episodes", out var extraEpisodes))
+                {
+                    continue;
+                }
+
+                var sectionTitle = GetString(section, "title");
+                AppendBangumiEpisodes(extraEpisodes, sectionTitle);
             }
         }
 

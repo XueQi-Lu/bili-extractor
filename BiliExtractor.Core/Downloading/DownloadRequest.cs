@@ -121,7 +121,8 @@ public static class DownloadRequestFactory
         PlaybackInfo playback,
         int qualityId,
         int? audioId = null,
-        string? downloadDirectory = null)
+        string? downloadDirectory = null,
+        VideoCodecPreference codecPreference = VideoCodecPreference.Auto)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(episode);
@@ -150,7 +151,8 @@ public static class DownloadRequestFactory
 
         var video = playback.DashVideoStreams
             .Where(v => v.QualityId == qualityId)
-            .OrderByDescending(v => v.Bandwidth)
+            .OrderByDescending(v => MatchesCodecPreference(v, codecPreference))
+            .ThenByDescending(v => v.Bandwidth)
             .FirstOrDefault()
             ?? throw new BiliException(BiliErrorKind.Unsupported, $"缺少清晰度 {qualityId} 的 DASH 视频流。");
 
@@ -246,4 +248,17 @@ public static class DownloadRequestFactory
 
         return DownloadRequest.Cover(metadata.Title, metadata.CoverUrl, downloadDirectory);
     }
+
+    private static bool MatchesCodecPreference(VideoStreamInfo stream, VideoCodecPreference preference)
+        => preference switch
+        {
+            VideoCodecPreference.Avc => stream.CodecId == 7
+                || stream.Codecs.StartsWith("avc", StringComparison.OrdinalIgnoreCase),
+            VideoCodecPreference.Hevc => stream.CodecId == 12
+                || stream.Codecs.StartsWith("hev", StringComparison.OrdinalIgnoreCase)
+                || stream.Codecs.StartsWith("hvc", StringComparison.OrdinalIgnoreCase),
+            VideoCodecPreference.Av1 => stream.CodecId == 13
+                || stream.Codecs.StartsWith("av01", StringComparison.OrdinalIgnoreCase),
+            _ => false,
+        };
 }

@@ -11,7 +11,7 @@ public sealed class LinkParser
     private static readonly Regex SsRegex = new(@"(?:^|[^0-9A-Za-z])ss(\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex BareShortRegex = new(@"^(?:https?://)?b23\.tv/([A-Za-z0-9]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex HttpUrlRegex = new(@"https?://[^\s]+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex SchemeLessUrlRegex = new(@"(?<![\w.-])(?:www\.)?(?:bilibili\.com|b23\.tv)/[^\s]*", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex SchemeLessUrlRegex = new(@"(?<![\w.-])(?:(?:www|m)\.)?(?:bilibili\.com|b23\.tv)/[^\s]*", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex ShortCodeRegex = new(@"^[A-Za-z0-9]+$", RegexOptions.Compiled);
     private static readonly char[] TrailingPunctuation = { ',', '，', '。', ';', '；', ')', '）', ']', '】', '}', '》', '"', '\'', '\u3002' };
 
@@ -32,11 +32,17 @@ public sealed class LinkParser
                 throw new BiliException(BiliErrorKind.ShortLinkFailed, "b23.tv 短链格式不正确。");
             }
 
+            var pageFromRaw = ParsePageFromText(raw);
+            if (TryParseDirectB23Code(code, pageFromRaw, raw) is { } directLink)
+            {
+                return directLink;
+            }
+
             return new BiliLink
             {
                 Kind = LinkKind.ShortLink,
                 ShortCode = code,
-                Page = ParsePageFromText(raw),
+                Page = pageFromRaw,
                 Source = raw,
             };
         }
@@ -162,11 +168,17 @@ public sealed class LinkParser
                 throw new BiliException(BiliErrorKind.ShortLinkFailed, "b23.tv 短链格式不正确。");
             }
 
+            var pageFromUri = GetPage(uri);
+            if (TryParseDirectB23Code(code, pageFromUri, source) is { } directLink)
+            {
+                return directLink;
+            }
+
             return new BiliLink
             {
                 Kind = LinkKind.ShortLink,
                 ShortCode = code,
-                Page = GetPage(uri),
+                Page = pageFromUri,
                 Source = source,
             };
         }
@@ -285,6 +297,34 @@ public sealed class LinkParser
 
         var schemeLess = SchemeLessUrlRegex.Match(raw);
         return schemeLess.Success ? TrimUrl(schemeLess.Value) : null;
+    }
+
+    private static BiliLink? TryParseDirectB23Code(string code, int page, string source)
+    {
+        if (code.Length == 12 && BvRegex.IsMatch(code) && code.StartsWith("BV", StringComparison.Ordinal))
+        {
+            return Video(code, page, source);
+        }
+
+        var av = Regex.Match(code, @"^av(\d+)$", RegexOptions.IgnoreCase);
+        if (av.Success)
+        {
+            return VideoByAid(av.Groups[1].Value, page, source);
+        }
+
+        var ep = Regex.Match(code, @"^ep(\d+)$", RegexOptions.IgnoreCase);
+        if (ep.Success && long.TryParse(ep.Groups[1].Value, out var episodeId))
+        {
+            return new BiliLink { Kind = LinkKind.BangumiEpisode, EpisodeId = episodeId, Source = source };
+        }
+
+        var ss = Regex.Match(code, @"^ss(\d+)$", RegexOptions.IgnoreCase);
+        if (ss.Success && long.TryParse(ss.Groups[1].Value, out var seasonId))
+        {
+            return new BiliLink { Kind = LinkKind.BangumiSeason, SeasonId = seasonId, Source = source };
+        }
+
+        return null;
     }
 
     private static string TrimUrl(string url) => url.TrimEnd(TrailingPunctuation);

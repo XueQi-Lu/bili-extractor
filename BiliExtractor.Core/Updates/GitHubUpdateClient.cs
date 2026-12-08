@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -14,6 +15,9 @@ public sealed class GitHubUpdateClient : IDisposable
     private readonly bool _ownsHttpClient;
     private readonly string _owner;
     private readonly string _repository;
+    private readonly object _cacheLock = new();
+    private string? _releasesEtag;
+    private List<GitHubRelease>? _cachedReleases;
 
     public GitHubUpdateClient(
         HttpClient? httpClient = null,
@@ -25,8 +29,15 @@ public sealed class GitHubUpdateClient : IDisposable
 
         if (httpClient is null)
         {
-            var handler = new HttpClientHandler { AllowAutoRedirect = false };
-            _http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(10) };
+            var handler = new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                AutomaticDecompression = DecompressionMethods.All,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+                ConnectTimeout = TimeSpan.FromSeconds(15),
+                UseProxy = BiliExtractor.Core.Networking.BiliConstants.UseSystemProxy,
+            };
+            _http = new HttpClient(handler, disposeHandler: true) { Timeout = TimeSpan.FromMinutes(10) };
             _ownsHttpClient = true;
         }
         else
@@ -92,6 +103,11 @@ public sealed class GitHubUpdateClient : IDisposable
         IProgress<UpdateDownloadProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
+        if (!IsAllowedAssetUri(release.Zip.DownloadUrl) || !IsAllowedAssetUri(release.Sha256Sums.DownloadUrl))
+        {
+            throw new UpdateException("更新包下载地址不受信任。");
+        }
+
         Directory.CreateDirectory(destinationDirectory);
 
         var zipName = Path.GetFileName(release.Zip.Name);
@@ -100,12 +116,13 @@ public sealed class GitHubUpdateClient : IDisposable
 
         try
         {
-            await DownloadFileAsync(release.Zip, partPath, progress, cancellationToken).ConfigureAwait(false);
+            // 先拉取并校验 SHA256SUMS，缺失条目时提前失败，避免白白下载完整更新包。
             var shaText = await DownloadStringAsync(release.Sha256Sums, cancellationToken).ConfigureAwait(false);
             var expectedHash = ParseSha256Sums(shaText, zipName)
                 ?? throw new UpdateChecksumException($"SHA256 校验文件没有 {zipName} 的条目。");
 
-            var actualHash = await ComputeSha256Async(partPath, cancellationToken).ConfigureAwait(false);
+            var actualHash = await DownloadFileAndHashAsync(release.Zip, partPath, progress, cancellationToken)
+                .ConfigureAwait(false);
             if (!string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
             {
                 throw new UpdateChecksumException("更新包 SHA256 校验失败，文件可能不完整或已被篡改。");
@@ -163,6 +180,19 @@ public sealed class GitHubUpdateClient : IDisposable
         request.Headers.TryAddWithoutValidation("User-Agent", "BiliExtractor-Native");
         request.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
 
+        string? cachedEtag;
+        List<GitHubRelease>? cachedReleases;
+        lock (_cacheLock)
+        {
+            cachedEtag = _releasesEtag;
+            cachedReleases = _cachedReleases;
+        }
+
+        if (!string.IsNullOrWhiteSpace(cachedEtag) && cachedReleases is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-None-Match", cachedEtag);
+        }
+
         HttpResponseMessage response;
         try
         {
@@ -181,6 +211,11 @@ public sealed class GitHubUpdateClient : IDisposable
 
         using (response)
         {
+            if (response.StatusCode == HttpStatusCode.NotModified && cachedReleases is not null)
+            {
+                return cachedReleases;
+            }
+
             if (response.StatusCode is HttpStatusCode.Forbidden or (HttpStatusCode)429)
             {
                 throw new UpdateException("GitHub 接口请求受限，请稍后再试。");
@@ -252,6 +287,16 @@ public sealed class GitHubUpdateClient : IDisposable
                         assets));
                 }
 
+                var etag = response.Headers.ETag?.ToString();
+                if (!string.IsNullOrWhiteSpace(etag))
+                {
+                    lock (_cacheLock)
+                    {
+                        _releasesEtag = etag;
+                        _cachedReleases = releases;
+                    }
+                }
+
                 return releases;
             }
             catch (OperationCanceledException)
@@ -265,7 +310,7 @@ public sealed class GitHubUpdateClient : IDisposable
         }
     }
 
-    private async Task DownloadFileAsync(
+    private async Task<string> DownloadFileAndHashAsync(
         UpdateAsset asset,
         string destinationPath,
         IProgress<UpdateDownloadProgress>? progress,
@@ -315,8 +360,11 @@ public sealed class GitHubUpdateClient : IDisposable
                 bufferSize: 81920,
                 useAsync: true);
 
+            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buffer = new byte[81920];
             var received = 0L;
+            var lastProgressTimestamp = 0L;
+            var minProgressTicks = Stopwatch.Frequency / 10;
             while (true)
             {
                 var read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
@@ -325,6 +373,7 @@ public sealed class GitHubUpdateClient : IDisposable
                     break;
                 }
 
+                hasher.AppendData(buffer, 0, read);
                 await destination
                     .WriteAsync(buffer.AsMemory(0, read), cancellationToken)
                     .ConfigureAwait(false);
@@ -332,14 +381,29 @@ public sealed class GitHubUpdateClient : IDisposable
 
                 if (progress is not null)
                 {
-                    var percent = total is > 0
-                        ? Math.Clamp(received * 100d / total.Value, 0, 100)
-                        : 0;
-                    progress.Report(new UpdateDownloadProgress(received, total, percent));
+                    var now = Stopwatch.GetTimestamp();
+                    var isComplete = total is > 0 && received >= total.Value;
+                    if (lastProgressTimestamp == 0 || isComplete || now - lastProgressTimestamp >= minProgressTicks)
+                    {
+                        lastProgressTimestamp = now;
+                        var percent = total is > 0
+                            ? Math.Clamp(received * 100d / total.Value, 0, 100)
+                            : 0;
+                        progress.Report(new UpdateDownloadProgress(received, total, percent));
+                    }
                 }
             }
 
+            if (progress is not null && received > 0)
+            {
+                var finalPercent = total is > 0
+                    ? Math.Clamp(received * 100d / total.Value, 0, 100)
+                    : 100;
+                progress.Report(new UpdateDownloadProgress(received, total, finalPercent));
+            }
+
             await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
+            return Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
         }
     }
 

@@ -14,6 +14,7 @@ public sealed class SettingsService
     };
 
     private readonly string _filePath;
+    private readonly object _ioLock = new();
 
     public SettingsService(string? filePath = null)
     {
@@ -24,58 +25,82 @@ public sealed class SettingsService
 
     public AppSettings Load()
     {
-        try
+        lock (_ioLock)
         {
-            if (!File.Exists(_filePath))
+            try
+            {
+                if (!File.Exists(_filePath))
+                {
+                    return new AppSettings();
+                }
+
+                var json = File.ReadAllText(_filePath);
+                var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+                if (string.IsNullOrWhiteSpace(settings.DownloadDirectory))
+                {
+                    settings.DownloadDirectory = DownloadEngineOptions.DefaultDirectory();
+                }
+
+                return settings;
+            }
+            catch (IOException)
             {
                 return new AppSettings();
             }
-
-            var json = File.ReadAllText(_filePath);
-            var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
-            if (string.IsNullOrWhiteSpace(settings.DownloadDirectory))
+            catch (JsonException)
             {
-                settings.DownloadDirectory = DownloadEngineOptions.DefaultDirectory();
+                return new AppSettings();
             }
-
-            return settings;
-        }
-        catch (IOException)
-        {
-            return new AppSettings();
-        }
-        catch (JsonException)
-        {
-            return new AppSettings();
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return new AppSettings();
+            catch (UnauthorizedAccessException)
+            {
+                return new AppSettings();
+            }
         }
     }
 
     public void Save(AppSettings settings)
     {
-        try
+        lock (_ioLock)
         {
-            var directory = Path.GetDirectoryName(_filePath);
-            if (!string.IsNullOrEmpty(directory))
+            string? temporaryPath = null;
+            try
             {
-                Directory.CreateDirectory(directory);
-            }
+                var directory = Path.GetDirectoryName(_filePath);
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
 
-            var json = JsonSerializer.Serialize(settings, JsonOptions);
-            var temporaryPath = _filePath + ".tmp";
-            File.WriteAllText(temporaryPath, json);
-            File.Move(temporaryPath, _filePath, overwrite: true);
-        }
-        catch (IOException)
-        {
-            // 设置保存失败不应影响使用
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // 同上
+                var json = JsonSerializer.Serialize(settings, JsonOptions);
+                temporaryPath = $"{_filePath}.{Guid.NewGuid():N}.tmp";
+                File.WriteAllText(temporaryPath, json);
+                File.Move(temporaryPath, _filePath, overwrite: true);
+                temporaryPath = null;
+            }
+            catch (IOException)
+            {
+                // 设置保存失败不应影响使用
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // 同上
+            }
+            finally
+            {
+                if (temporaryPath is not null)
+                {
+                    try
+                    {
+                        File.Delete(temporaryPath);
+                    }
+                    catch (IOException)
+                    {
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                    }
+                }
+            }
         }
     }
 

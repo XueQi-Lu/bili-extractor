@@ -21,7 +21,14 @@ public sealed class B23ShortLinkResolver : IShortLinkResolver, IDisposable
     {
         if (httpClient is null)
         {
-            _http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+            var handler = new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+                ConnectTimeout = TimeSpan.FromSeconds(15),
+                UseProxy = BiliConstants.UseSystemProxy,
+            };
+            _http = new HttpClient(handler, disposeHandler: true)
             {
                 Timeout = TimeSpan.FromSeconds(15),
             };

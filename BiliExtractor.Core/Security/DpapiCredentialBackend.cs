@@ -56,7 +56,27 @@ public sealed class DpapiCredentialBackend : ICredentialBackend
         }
 
         var protectedBytes = ProtectedData.Protect(payload, Entropy, DataProtectionScope.CurrentUser);
-        File.WriteAllBytes(_filePath, protectedBytes);
+        var temporaryPath = $"{_filePath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllBytes(temporaryPath, protectedBytes);
+            File.Move(temporaryPath, _filePath, overwrite: true);
+            temporaryPath = null;
+        }
+        finally
+        {
+            if (temporaryPath is not null && File.Exists(temporaryPath))
+            {
+                try
+                {
+                    File.Delete(temporaryPath);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+
         return Task.CompletedTask;
     }
 

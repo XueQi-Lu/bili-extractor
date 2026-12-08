@@ -704,6 +704,332 @@ public class DownloadEngineTests
         }
     }
 
+    [Theory]
+    [InlineData(BiliErrorKind.Forbidden, 403)]
+    [InlineData(BiliErrorKind.NotFound, 404)]
+    public async Task BackupUrl_IsUsedWhenPrimaryReturnsHttp403Or404(BiliErrorKind kind, int statusCode)
+    {
+        var directory = NewTempDirectory();
+        var downloader = new PrimaryErrorBackupFallbackDownloader(
+            () => new BiliException(kind, $"CDN {statusCode}", httpStatusCode: statusCode));
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = downloader,
+                Muxer = new FakeMuxer(),
+                MaxRetries = 0,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            var task = engine.Enqueue(DownloadRequest.Video(
+                "403回退",
+                "720P",
+                "https://bad.example/primary.mp4",
+                backupUrls: new[] { "https://good.example/backup.mp4" }));
+
+            var finished = await WaitAsync(engine, task);
+
+            Assert.Equal(DownloadStatus.Completed, finished.Status);
+            Assert.Equal(2, downloader.Calls);
+            Assert.Equal("backup-ok", await File.ReadAllTextAsync(finished.FilePath!));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task EnqueueAsync_CancelledToken_CancelsUnderlyingDownload()
+    {
+        var directory = NewTempDirectory();
+        var downloader = new CancelThenSucceedDownloader();
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = downloader,
+                Muxer = new FakeMuxer(),
+                MaxConcurrency = 1,
+                MaxRetries = 0,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            using var cts = new CancellationTokenSource();
+            var enqueueTask = engine.EnqueueAsync(
+                DownloadRequest.Video("异步取消", "720P", "https://cdn.example/async-cancel.mp4"),
+                cts.Token);
+
+            await downloader.Started.WaitAsync(TimeSpan.FromSeconds(10));
+            cts.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => enqueueTask);
+
+            var task = Assert.Single(engine.Tasks);
+            var finished = await WaitAsync(engine, task);
+
+            Assert.Equal(DownloadStatus.Canceled, finished.Status);
+            Assert.True(downloader.ObservedCancellation);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task CancelAll_MarksQueuedTasksCanceledImmediately()
+    {
+        var directory = NewTempDirectory();
+        var downloader = new GatedDownloader();
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = downloader,
+                Muxer = new FakeMuxer(),
+                MaxConcurrency = 3,
+                MaxRetries = 0,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            var tasks = Enumerable.Range(0, 4)
+                .Select(index => engine.Enqueue(DownloadRequest.Video(
+                    $"全取消 {index}",
+                    "720P",
+                    $"https://cdn.example/cancel-all-{index}.mp4")))
+                .ToArray();
+
+            await downloader.WhenThreeStarted.WaitAsync(TimeSpan.FromSeconds(10));
+
+            var queued = tasks[3];
+            Assert.Equal(DownloadStatus.Queued, queued.Status);
+
+            var count = engine.CancelAll();
+
+            Assert.Equal(4, count);
+            Assert.Equal(DownloadStatus.Canceled, queued.Status);
+
+            var queuedDone = await WaitAsync(engine, queued);
+            Assert.Equal(DownloadStatus.Canceled, queuedDone.Status);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task ReportProgress_ThrottlesFrequentChunkNotifications()
+    {
+        var directory = NewTempDirectory();
+        var downloader = new BurstProgressDownloader(chunks: 200);
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = downloader,
+                Muxer = new FakeMuxer(),
+                MaxRetries = 0,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            var progressNotifications = 0;
+            var task = engine.Enqueue(DownloadRequest.Video(
+                "进度节流",
+                "720P",
+                "https://cdn.example/burst.mp4"));
+            task.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(DownloadTaskItem.DownloadedBytes))
+                {
+                    Interlocked.Increment(ref progressNotifications);
+                }
+            };
+
+            var finished = await WaitAsync(engine, task);
+
+            Assert.Equal(DownloadStatus.Completed, finished.Status);
+            Assert.Equal(200 * 1024L, finished.DownloadedBytes);
+            Assert.Equal(200 * 1024L, finished.TotalBytes);
+            Assert.True(progressNotifications < 20, $"期望节流后通知次数远小于分片数，实际为 {progressNotifications}");
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public void BuildUris_PrioritizesOfficialMirrorCdnOverPcdn()
+    {
+        var uris = DownloadEngine.BuildUris(
+            "https://xy123.mcdn.bilivideo.cn/v.m4s",
+            new[]
+            {
+                "https://node1.szbdyd.com/v.m4s",
+                "https://upos-sz-mirrorcos.bilivideo.com/v.m4s",
+                "https://upos-sz-mirrorhw.bilivideo.com/v.m4s",
+            });
+
+        Assert.Equal(
+            new[]
+            {
+                "upos-sz-mirrorcos.bilivideo.com",
+                "upos-sz-mirrorhw.bilivideo.com",
+                "xy123.mcdn.bilivideo.cn",
+                "node1.szbdyd.com",
+            },
+            uris.Select(uri => uri.Host).ToArray());
+    }
+
+    [Fact]
+    public async Task DashDownload_DownloadsVideoAndAudioConcurrently()
+    {
+        var directory = NewTempDirectory();
+        var downloader = new ConcurrentDashBarrierDownloader();
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = downloader,
+                Muxer = new FakeMuxer(),
+                MaxRetries = 0,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            var task = engine.Enqueue(DownloadRequest.DashVideo(
+                "并发DASH",
+                "1080P",
+                "https://cdn.example/video.m4s",
+                "https://cdn.example/audio.m4s",
+                "192K 高品质"));
+
+            var finished = await WaitAsync(engine, task);
+
+            Assert.Equal(DownloadStatus.Completed, finished.Status);
+            Assert.True(downloader.ObservedBothConcurrent);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task DashRetry_PreservesCompletedVideoStreamAndOnlyRetriesAudio()
+    {
+        var directory = NewTempDirectory();
+        var downloader = new AudioFlakyDashDownloader();
+
+        try
+        {
+            await using var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = downloader,
+                Muxer = new FakeMuxer(),
+                MaxRetries = 1,
+                RetryDelay = TimeSpan.Zero,
+            });
+
+            var task = engine.Enqueue(DownloadRequest.DashVideo(
+                "视频续传保留",
+                "1080P",
+                "https://cdn.example/video.m4s",
+                "https://cdn.example/audio.m4s",
+                "192K 高品质"));
+
+            var finished = await WaitAsync(engine, task);
+
+            Assert.Equal(DownloadStatus.Completed, finished.Status);
+            Assert.Equal(1, downloader.VideoCalls);
+            Assert.Equal(2, downloader.AudioCalls);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private sealed class ConcurrentDashBarrierDownloader : IStreamDownloader
+    {
+        private readonly TaskCompletionSource _bothEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _entered;
+
+        public bool ObservedBothConcurrent { get; private set; }
+
+        public async Task DownloadAsync(
+            Uri uri,
+            string destinationPath,
+            Action<StreamProgress>? onProgress,
+            CancellationToken cancellationToken = default)
+        {
+            var count = Interlocked.Increment(ref _entered);
+            if (count >= 2)
+            {
+                ObservedBothConcurrent = true;
+                _bothEntered.TrySetResult();
+            }
+
+            await _bothEntered.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+            await File.WriteAllTextAsync(destinationPath, "stream", cancellationToken);
+            onProgress?.Invoke(new StreamProgress(6, 6));
+        }
+    }
+
+    private sealed class AudioFlakyDashDownloader : IStreamDownloader
+    {
+        private readonly TaskCompletionSource _videoDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _videoCalls;
+        private int _audioCalls;
+
+        public int VideoCalls => Volatile.Read(ref _videoCalls);
+
+        public int AudioCalls => Volatile.Read(ref _audioCalls);
+
+        public async Task DownloadAsync(
+            Uri uri,
+            string destinationPath,
+            Action<StreamProgress>? onProgress,
+            CancellationToken cancellationToken = default)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+
+            if (uri.AbsolutePath.Contains("video", StringComparison.OrdinalIgnoreCase))
+            {
+                Interlocked.Increment(ref _videoCalls);
+                await File.WriteAllTextAsync(destinationPath, "video-data", cancellationToken);
+                onProgress?.Invoke(new StreamProgress(10, 10));
+                _videoDone.TrySetResult();
+                return;
+            }
+
+            var audioCall = Interlocked.Increment(ref _audioCalls);
+            if (audioCall == 1)
+            {
+                // 确保视频流先完成，再模拟音频流瞬断。
+                await _videoDone.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+                throw new IOException("模拟音频瞬断");
+            }
+
+            await File.WriteAllTextAsync(destinationPath, "audio-data", cancellationToken);
+            onProgress?.Invoke(new StreamProgress(10, 10));
+        }
+    }
+
     private static Task<DownloadTaskItem> WaitAsync(DownloadEngine engine, DownloadTaskItem task)
         => engine.WaitForAsync(task.Id).WaitAsync(TimeSpan.FromSeconds(10));
 

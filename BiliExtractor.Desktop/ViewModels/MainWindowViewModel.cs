@@ -155,6 +155,66 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    public bool IsSystemTheme
+    {
+        get => _settings.Theme == AppTheme.System;
+        set
+        {
+            if (value)
+            {
+                SetTheme(AppTheme.System);
+            }
+        }
+    }
+
+    public bool IsCodecAuto
+    {
+        get => _settings.PreferredVideoCodec == VideoCodecPreference.Auto;
+        set
+        {
+            if (value)
+            {
+                SetPreferredVideoCodec(VideoCodecPreference.Auto);
+            }
+        }
+    }
+
+    public bool IsCodecAvc
+    {
+        get => _settings.PreferredVideoCodec == VideoCodecPreference.Avc;
+        set
+        {
+            if (value)
+            {
+                SetPreferredVideoCodec(VideoCodecPreference.Avc);
+            }
+        }
+    }
+
+    public bool IsCodecHevc
+    {
+        get => _settings.PreferredVideoCodec == VideoCodecPreference.Hevc;
+        set
+        {
+            if (value)
+            {
+                SetPreferredVideoCodec(VideoCodecPreference.Hevc);
+            }
+        }
+    }
+
+    public bool IsCodecAv1
+    {
+        get => _settings.PreferredVideoCodec == VideoCodecPreference.Av1;
+        set
+        {
+            if (value)
+            {
+                SetPreferredVideoCodec(VideoCodecPreference.Av1);
+            }
+        }
+    }
+
     public int ParsedItemCount => Parsing.ParsedItemCount;
 
     public bool HasParsedItems => Parsing.HasParsedItems;
@@ -172,6 +232,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string ParsedHeader => Parsing.ParsedHeader;
 
     public bool HasNoParsedItems => Parsing.HasNoParsedItems;
+
+    public bool IsParsing => Parsing.IsParsing;
+
+    public bool CanAddAllSelectedToQueue
+        => !IsBusy
+            && HasParsedItems
+            && (SelectedMode == ExtractMode.Cover || ParsedSelectedEpisodeCount > 0);
+
+    public string AddAllSelectedButtonText
+    {
+        get
+        {
+            if (SelectedMode == ExtractMode.Cover)
+            {
+                return ParsedItemCount > 1 ? $"全部加入队列 ({ParsedItemCount})" : "全部加入队列";
+            }
+
+            var count = ParsedSelectedEpisodeCount;
+            return count > 0 ? $"全部加入队列 ({count})" : "全部加入队列";
+        }
+    }
 
     public IRelayCommand SelectAllParsedCommand => Parsing.SelectAllParsedCommand;
 
@@ -209,6 +290,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public string TaskStatsText => Queue.TaskStatsText;
 
+    public string QueueLiveSummaryText => Queue.QueueLiveSummaryText;
+
+    public bool HasQueueLiveSummary => Queue.HasQueueLiveSummary;
+
+    public bool NeedsCloseConfirmation => Queue.HasActiveTasks || Update.IsDownloading;
+
+    public string CloseConfirmationMessage
+        => Update.IsDownloading && Queue.HasActiveTasks
+            ? $"当前有 {Queue.ActiveTaskCount} 个下载任务和软件更新正在进行，退出将中断它们。确定要关闭吗？"
+            : Update.IsDownloading
+                ? "正在下载软件更新，退出将中断本次更新下载。确定要关闭吗？"
+                : $"当前有 {Queue.ActiveTaskCount} 个下载任务正在进行，退出将取消当前下载。确定要关闭吗？";
+
     public bool HasVisibleTasks => Queue.HasVisibleTasks;
 
     public bool HasNoVisibleTasks => Queue.HasNoVisibleTasks;
@@ -218,6 +312,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string TaskEmptyDescription => Queue.TaskEmptyDescription;
 
     public IRelayCommand CancelAllCommand => Queue.CancelAllCommand;
+
+    public IRelayCommand RetryAllFailedCommand => Queue.RetryAllFailedCommand;
 
     public IRelayCommand ClearCompletedCommand => Queue.ClearCompletedCommand;
 
@@ -289,9 +385,47 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(IsLightTheme));
         OnPropertyChanged(nameof(IsDarkTheme));
+        OnPropertyChanged(nameof(IsSystemTheme));
+    }
+
+    private void SetPreferredVideoCodec(VideoCodecPreference codec)
+    {
+        if (_settings.PreferredVideoCodec == codec)
+        {
+            return;
+        }
+
+        _settings.PreferredVideoCodec = codec;
+        _settingsService.Save(_settings);
+
+        OnPropertyChanged(nameof(IsCodecAuto));
+        OnPropertyChanged(nameof(IsCodecAvc));
+        OnPropertyChanged(nameof(IsCodecHevc));
+        OnPropertyChanged(nameof(IsCodecAv1));
     }
 
     [RelayCommand]
+    private void OpenLogDirectory()
+    {
+        if (WindowService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(AppLogger.LogDirectory);
+            WindowService.OpenFolder(AppLogger.LogDirectory);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"无法打开日志目录：{ex.Message}";
+        }
+    }
+
+    private bool CanParse() => !IsBusy && !IsParsing;
+
+    [RelayCommand(CanExecute = nameof(CanParse))]
     private async Task ParseAsync()
     {
         if (IsBusy || _disposed)
@@ -309,6 +443,148 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             IsBusy = false;
         }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanParse))]
+    private async Task PasteAndParseAsync()
+    {
+        if (IsBusy || _disposed)
+        {
+            return;
+        }
+
+        if (WindowService is null)
+        {
+            StatusMessage = "剪贴板服务暂不可用。";
+            return;
+        }
+
+        var clipboardText = await WindowService.ReadClipboardTextAsync();
+        var trimmed = clipboardText?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            StatusMessage = "剪贴板为空，请先复制 B 站链接。";
+            return;
+        }
+
+        InputText = trimmed;
+        await ParseAsync();
+    }
+
+    private bool CanCancelParse() => IsParsing;
+
+    [RelayCommand(CanExecute = nameof(CanCancelParse))]
+    private void CancelParse()
+    {
+        Parsing.CancelParse();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanAddAllSelectedToQueue))]
+    private async Task AddAllSelectedToQueueAsync()
+    {
+        if (_disposed || IsBusy)
+        {
+            return;
+        }
+
+        var targets = SelectedMode == ExtractMode.Cover
+            ? ParsedItems.ToList()
+            : ParsedItems.Where(item => item.SelectedCount > 0).ToList();
+
+        if (targets.Count == 0)
+        {
+            StatusMessage = "请先选择至少一个视频或分集。";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var allRequests = new List<DownloadRequest>();
+            var failedVideos = 0;
+            string? firstError = null;
+
+            foreach (var parsed in targets)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                try
+                {
+                    var requests = await parsed.BuildRequestsAsync(
+                        SelectedMode,
+                        DownloadDirectory,
+                        _lifetime.Token,
+                        _settings.PreferredVideoCodec);
+                    allRequests.AddRange(requests);
+                }
+                catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (BiliException ex)
+                {
+                    parsed.ErrorMessage = ex.Message;
+                    failedVideos++;
+                    firstError ??= ex.Message;
+                }
+                catch (Exception ex)
+                {
+                    failedVideos++;
+                    firstError ??= ex.Message;
+                }
+            }
+
+            if (_disposed)
+            {
+                return;
+            }
+
+            var (added, skipped) = allRequests.Count > 0
+                ? Queue.AddRequests(allRequests)
+                : (0, 0);
+
+            if (failedVideos > 0)
+            {
+                StatusMessage = added > 0
+                    ? $"已加入 {added} 个任务（跳过 {skipped} 个重复），另有 {failedVideos} 条获取地址失败：{firstError}"
+                    : $"加入队列失败（{failedVideos} 条失败）：{firstError}";
+            }
+            else
+            {
+                StatusMessage = skipped > 0
+                    ? $"已加入 {added} 个任务，跳过 {skipped} 个重复任务。"
+                    : added > 0
+                        ? $"已将 {added} 个任务加入下载队列。"
+                        : "没有可加入的任务。";
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public int AppendDroppedLinks(IEnumerable<string> rawEntries)
+    {
+        var existing = LinkInputNormalizer.Normalize(InputText, out _);
+        var combined = string.Join(Environment.NewLine, existing.Concat(rawEntries));
+        var normalized = LinkInputNormalizer.Normalize(combined, out var truncated);
+        var addedCount = Math.Max(0, normalized.Count - existing.Count);
+
+        if (normalized.Count > 0)
+        {
+            InputText = string.Join(Environment.NewLine, normalized);
+            StatusMessage = addedCount > 0
+                ? truncated
+                    ? $"已拖入 {addedCount} 条链接（已达上限 {LinkInputNormalizer.MaxItems} 条）。"
+                    : $"已拖入 {addedCount} 条链接，点击「解析链接」或按 Ctrl+Enter 开始解析。"
+                : "拖入的链接已在输入框中。";
+        }
+
+        return addedCount;
     }
 
     [RelayCommand]
@@ -388,7 +664,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             var requests = await parsed.BuildRequestsAsync(
                 SelectedMode,
                 DownloadDirectory,
-                _lifetime.Token);
+                _lifetime.Token,
+                _settings.PreferredVideoCodec);
 
             if (_disposed)
             {
@@ -457,16 +734,39 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         => OnPropertyChanged(e.PropertyName);
 
     private void OnParsingPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        => OnPropertyChanged(e.PropertyName);
+    {
+        OnPropertyChanged(e.PropertyName);
+
+        if (e.PropertyName is nameof(VideoParsingViewModel.HasParsedItems)
+            or nameof(VideoParsingViewModel.ParsedItemCount)
+            or nameof(VideoParsingViewModel.ParsedSelectedEpisodeCount)
+            or nameof(VideoParsingViewModel.IsParsing))
+        {
+            NotifyBatchActionsChanged();
+        }
+    }
 
     private void OnAccountPropertyChanged(object? sender, PropertyChangedEventArgs e)
         => OnPropertyChanged(e.PropertyName);
+
+    partial void OnIsBusyChanged(bool value) => NotifyBatchActionsChanged();
+
+    private void NotifyBatchActionsChanged()
+    {
+        OnPropertyChanged(nameof(CanAddAllSelectedToQueue));
+        OnPropertyChanged(nameof(AddAllSelectedButtonText));
+        ParseCommand.NotifyCanExecuteChanged();
+        PasteAndParseCommand.NotifyCanExecuteChanged();
+        CancelParseCommand.NotifyCanExecuteChanged();
+        AddAllSelectedToQueueCommand.NotifyCanExecuteChanged();
+    }
 
     partial void OnSelectedModeChanged(ExtractMode value)
     {
         OnPropertyChanged(nameof(IsVideoMode));
         OnPropertyChanged(nameof(IsAudioMode));
         OnPropertyChanged(nameof(IsCoverMode));
+        NotifyBatchActionsChanged();
 
         Parsing.ApplyMode(value);
 

@@ -94,7 +94,13 @@ internal static class Program
                 }
 
                 TryDelete(healthFile);
-                Log("更新成功：新版本已完成启动健康确认。");
+                TryDelete(options.ZipPath);
+                if (!string.IsNullOrWhiteSpace(result.BackupDirectory))
+                {
+                    TryDeleteDirectory(result.BackupDirectory);
+                }
+
+                Log("更新成功：新版本已完成启动健康确认，已清理更新包与旧备份。");
                 return 0;
             }
         }
@@ -267,6 +273,25 @@ internal static class Program
         catch (IOException)
         {
             // 临时文件留给系统清理
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // 同上
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+            // 临时目录留给系统清理
         }
         catch (UnauthorizedAccessException)
         {

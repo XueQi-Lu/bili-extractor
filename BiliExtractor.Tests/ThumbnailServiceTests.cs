@@ -104,6 +104,66 @@ public class ThumbnailServiceTests
         }
     }
 
+    [Fact]
+    public async Task ConcurrentMiss_DeduplicatesInFlightDownload()
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var handler = new DelayedBytesHandler(CreatePng(64, 36), gate.Task);
+            using var http = new HttpClient(handler);
+            using var service = new ThumbnailService(http, directory);
+
+            var tasks = Enumerable.Range(0, 5)
+                .Select(_ => service.GetThumbnailAsync("https://i0.hdslb.com/shared.png", 32, 32))
+                .ToArray();
+
+            await handler.FirstRequestStarted.WaitAsync(TimeSpan.FromSeconds(5));
+            gate.SetResult();
+
+            var paths = await Task.WhenAll(tasks);
+
+            Assert.Equal(1, handler.Calls);
+            Assert.All(paths, path => Assert.Equal(paths[0], path));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private sealed class DelayedBytesHandler : HttpMessageHandler
+    {
+        private readonly byte[] _bytes;
+        private readonly Task _gate;
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _calls;
+
+        public DelayedBytesHandler(byte[] bytes, Task gate)
+        {
+            _bytes = bytes;
+            _gate = gate;
+        }
+
+        public int Calls => Volatile.Read(ref _calls);
+
+        public Task FirstRequestStarted => _started.Task;
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _calls);
+            _started.TrySetResult();
+            await _gate.WaitAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(_bytes),
+            };
+        }
+    }
+
     private static byte[] CreatePng(int width, int height)
     {
         using var bitmap = new SKBitmap(width, height);

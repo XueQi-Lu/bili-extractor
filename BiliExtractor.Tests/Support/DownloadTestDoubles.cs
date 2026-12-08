@@ -223,6 +223,64 @@ internal sealed class BackupFallbackDownloader : IStreamDownloader
     }
 }
 
+internal sealed class PrimaryErrorBackupFallbackDownloader : IStreamDownloader
+{
+    private readonly Func<Exception> _primaryError;
+    private int _calls;
+
+    public PrimaryErrorBackupFallbackDownloader(Func<Exception> primaryError)
+    {
+        _primaryError = primaryError;
+    }
+
+    public int Calls => Volatile.Read(ref _calls);
+
+    public Task DownloadAsync(
+        Uri uri,
+        string destinationPath,
+        Action<StreamProgress>? onProgress,
+        CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _calls);
+        if (uri.Host.Equals("bad.example", StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromException(_primaryError());
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+        File.WriteAllText(destinationPath, "backup-ok");
+        onProgress?.Invoke(new StreamProgress(9, 9));
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed class BurstProgressDownloader : IStreamDownloader
+{
+    private readonly int _chunks;
+
+    public BurstProgressDownloader(int chunks = 200)
+    {
+        _chunks = chunks;
+    }
+
+    public Task DownloadAsync(
+        Uri uri,
+        string destinationPath,
+        Action<StreamProgress>? onProgress,
+        CancellationToken cancellationToken = default)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+        var total = _chunks * 1024L;
+        for (var i = 1; i <= _chunks; i++)
+        {
+            onProgress?.Invoke(new StreamProgress(i * 1024L, total));
+        }
+
+        File.WriteAllText(destinationPath, "burst-ok");
+        return Task.CompletedTask;
+    }
+}
+
 internal sealed class FakeMuxer : IFfmpegMuxer
 {
     private readonly object _lock = new();

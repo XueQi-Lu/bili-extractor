@@ -43,15 +43,16 @@ public sealed class ProcessRunner : IProcessRunner
 
         try
         {
+            // 先启动 stdout/stderr 异步读取，避免子进程在读取 stdin 期间写满管道缓冲区引发死锁。
+            var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
+
             if (standardInput is not null)
             {
                 await process.StandardInput.WriteAsync(standardInput).ConfigureAwait(false);
             }
 
             process.StandardInput.Close();
-
-            var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
 
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -66,9 +67,9 @@ public sealed class ProcessRunner : IProcessRunner
             {
                 process.Kill(entireProcessTree: true);
             }
-            catch (InvalidOperationException)
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
-                // 进程可能已经退出
+                // 进程可能已经退出或无法访问
             }
 
             throw;

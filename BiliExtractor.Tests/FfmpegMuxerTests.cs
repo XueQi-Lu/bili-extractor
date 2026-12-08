@@ -174,6 +174,65 @@ public class FfmpegMuxerTests
         }
     }
 
+    [Fact]
+    public async Task RemuxAudio_WhenFfmpegSucceeds_RemuxesAndDeletesPart()
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var input = Path.Combine(directory, "track.m4a.part");
+            var output = Path.Combine(directory, "track.m4a");
+            await File.WriteAllTextAsync(input, "raw-fmp4");
+
+            var runner = new FakeProcessRunner
+            {
+                Handler = (_, args, _, _) =>
+                {
+                    File.WriteAllText(args[^1], "remuxed-m4a");
+                    return Task.FromResult(new ProcessResult(0, string.Empty, string.Empty));
+                },
+            };
+            var muxer = new FfmpegMuxer(runner, CreateFakeExecutable(directory));
+
+            await muxer.RemuxAudioAsync(input, output);
+
+            Assert.True(File.Exists(output));
+            Assert.Equal("remuxed-m4a", await File.ReadAllTextAsync(output));
+            Assert.False(File.Exists(input));
+            Assert.Single(runner.Calls);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task RemuxAudio_WhenFfmpegMissing_FallsBackToMovingRawStream()
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var input = Path.Combine(directory, "track.m4a.part");
+            var output = Path.Combine(directory, "track.m4a");
+            await File.WriteAllTextAsync(input, "raw-fmp4");
+
+            var runner = new FakeProcessRunner();
+            var muxer = new FfmpegMuxer(runner, Path.Combine(directory, "missing-ffmpeg.exe"));
+
+            await muxer.RemuxAudioAsync(input, output);
+
+            Assert.True(File.Exists(output));
+            Assert.Equal("raw-fmp4", await File.ReadAllTextAsync(output));
+            Assert.False(File.Exists(input));
+            Assert.Empty(runner.Calls);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static (FfmpegMuxer Muxer, FakeProcessRunner Runner, string Video, string Audio, string Output)
         CreateMuxer(string directory)
     {

@@ -44,15 +44,15 @@ public static partial class UpdateVersion
     {
         version = new Version(0, 0, 0);
         var match = FormalTagRegex().Match(tag);
-        if (!match.Success)
+        if (!match.Success
+            || !int.TryParse(match.Groups["major"].Value, out var major)
+            || !int.TryParse(match.Groups["minor"].Value, out var minor)
+            || !int.TryParse(match.Groups["patch"].Value, out var patch))
         {
             return false;
         }
 
-        version = new Version(
-            int.Parse(match.Groups["major"].Value),
-            int.Parse(match.Groups["minor"].Value),
-            int.Parse(match.Groups["patch"].Value));
+        version = new Version(major, minor, patch);
         return true;
     }
 

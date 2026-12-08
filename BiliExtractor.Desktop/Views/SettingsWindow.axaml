@@ -3,16 +3,16 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:BiliExtractor.Desktop.ViewModels"
-        mc:Ignorable="d" d:DesignWidth="520" d:DesignHeight="640"
+        mc:Ignorable="d" d:DesignWidth="520" d:DesignHeight="680"
         x:Class="BiliExtractor.Desktop.Views.SettingsWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="设置"
         Icon="/Assets/app.png"
-        Width="520" Height="640"
+        Width="520" Height="680"
         CanResize="False"
         WindowDecorations="None"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaTitleBarHeightHint="44"
+        ExtendClientAreaTitleBarHeightHint="46"
         Background="Transparent"
         TransparencyLevelHint="Transparent"
         TransparencyBackgroundFallback="{DynamicResource AppBackgroundBrush}"
@@ -25,7 +25,7 @@
                 Background="{DynamicResource AppBackgroundBrush}"
                 ClipToBounds="True"
                 BoxShadow="0 5 20 0 #33000000">
-            <Grid RowDefinitions="44,*">
+            <Grid RowDefinitions="46,*">
         <!-- 标题栏内普通交互控件必须标记 ElementRole="User"，否则点击会被标题栏命中测试拦截。 -->
         <Border x:Name="AppTitleBar" Classes="titleBar" WindowDecorationProperties.ElementRole="TitleBar">
             <Grid ColumnDefinitions="*,Auto" Margin="16,0,0,0">
@@ -46,9 +46,9 @@
         </Border>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <Grid Margin="20" RowDefinitions="Auto,Auto,Auto,Auto">
-                <Border Grid.Row="0" Classes="card">
-                    <StackPanel Spacing="13">
+            <Grid Margin="16" RowDefinitions="Auto,Auto,Auto,Auto">
+                <Border Grid.Row="0" Classes="card" Padding="16,14">
+                    <StackPanel Spacing="11">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <PathIcon Data="{StaticResource IconLightMode}" Classes="icon primary" />
                             <TextBlock Text="外观" Classes="section" VerticalAlignment="Center" />
@@ -65,14 +65,19 @@
                                              Content="深色"
                                              IsChecked="{Binding IsDarkTheme}"
                                              AutomationProperties.Name="深色" />
+                                <RadioButton Classes="segment"
+                                             GroupName="theme"
+                                             Content="跟随系统"
+                                             IsChecked="{Binding IsSystemTheme}"
+                                             AutomationProperties.Name="跟随系统" />
                             </StackPanel>
                         </Border>
                         <TextBlock Text="主题会立即应用，并保存到本地设置。" Classes="caption" />
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Row="1" Classes="card" Margin="0,12,0,0">
-                    <StackPanel Spacing="13">
+                <Border Grid.Row="1" Classes="card" Margin="0,12,0,0" Padding="16,14">
+                    <StackPanel Spacing="11">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <PathIcon Data="{StaticResource IconFolder}" Classes="icon primary" />
                             <TextBlock Text="下载位置" Classes="section" VerticalAlignment="Center" />
@@ -92,18 +97,46 @@
                                     Classes="text compact"
                                     AutomationProperties.Name="打开文件夹" />
                         </StackPanel>
+                        <StackPanel Spacing="6" Margin="0,4,0,0">
+                            <TextBlock Text="DASH 视频编码偏好" Classes="caption" />
+                            <Border Classes="segment" HorizontalAlignment="Left">
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <RadioButton Classes="segment compact"
+                                                 GroupName="video-codec"
+                                                 Content="自动"
+                                                 IsChecked="{Binding IsCodecAuto}"
+                                                 AutomationProperties.Name="自动选择视频编码" />
+                                    <RadioButton Classes="segment compact"
+                                                 GroupName="video-codec"
+                                                 Content="H.264"
+                                                 IsChecked="{Binding IsCodecAvc}"
+                                                 AutomationProperties.Name="优先 H.264 编码" />
+                                    <RadioButton Classes="segment compact"
+                                                 GroupName="video-codec"
+                                                 Content="H.265"
+                                                 IsChecked="{Binding IsCodecHevc}"
+                                                 AutomationProperties.Name="优先 H.265 编码" />
+                                    <RadioButton Classes="segment compact"
+                                                 GroupName="video-codec"
+                                                 Content="AV1"
+                                                 IsChecked="{Binding IsCodecAv1}"
+                                                 AutomationProperties.Name="优先 AV1 编码" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="H.264 兼容性最佳，H.265 / AV1 体积更小；不可用时自动回退。" Classes="caption" TextWrapping="Wrap" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Row="2" Classes="card" Margin="0,12,0,0">
-                    <StackPanel Spacing="13">
+                <Border Grid.Row="2" Classes="card" Margin="0,12,0,0" Padding="16,14">
+                    <StackPanel Spacing="11">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <PathIcon Data="{StaticResource IconAccount}" Classes="icon primary" />
                             <TextBlock Text="账户" Classes="section" VerticalAlignment="Center" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Border Classes="statusDot" Classes.online="{Binding IsLoggedIn}" />
-                            <TextBlock Text="{Binding LoginStatusText, Converter={StaticResource AccountStatusConverter}}"
+                            <TextBlock Text="{Binding LoginStatusText}"
                                        ToolTip.Tip="{Binding LoginStatusText}"
                                        VerticalAlignment="Center"
                                        TextWrapping="Wrap"
@@ -112,20 +145,28 @@
                         <TextBlock Text="登录后可下载 1080P 及以上清晰度与高音质音频。"
                                    Classes="caption"
                                    TextWrapping="Wrap" />
-                        <Button Command="{Binding LogoutCommand}"
-                                Classes="text danger compact"
-                                IsVisible="{Binding IsLoggedIn}"
-                                HorizontalAlignment="Left"
-                                AutomationProperties.Name="退出登录">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <PathIcon Data="{StaticResource IconError}" Classes="icon small error" />
-                                <TextBlock Text="退出登录" FontSize="12" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="登录账号"
+                                    Command="{Binding LoginCommand}"
+                                    Classes="tonal compact"
+                                    IsVisible="{Binding !IsLoggedIn}"
+                                    AutomationProperties.Name="登录账号"
+                                    AutomationProperties.AutomationId="SettingsLoginButton" />
+                            <Button Command="{Binding LogoutCommand}"
+                                    Classes="text danger compact"
+                                    IsVisible="{Binding IsLoggedIn}"
+                                    HorizontalAlignment="Left"
+                                    AutomationProperties.Name="退出登录">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <PathIcon Data="{StaticResource IconError}" Classes="icon small error" />
+                                    <TextBlock Text="退出登录" FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Row="3" Classes="card" Margin="0,12,0,0">
+                <Border Grid.Row="3" Classes="card" Margin="0,12,0,0" Padding="16,14">
                     <StackPanel Spacing="10">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <PathIcon Data="{StaticResource IconDownload}" Classes="icon primary" />
@@ -138,28 +179,31 @@
                                        Classes="caption"
                                        VerticalAlignment="Center" />
                         </Grid>
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="检查频率" Classes="caption" VerticalAlignment="Center" Margin="0,0,4,0" />
-                            <RadioButton Classes="segment compact"
-                                         GroupName="update-frequency"
-                                         Content="每天"
-                                         IsChecked="{Binding Update.UpdateCheckDaily}"
-                                         AutomationProperties.Name="每天检查更新" />
-                            <RadioButton Classes="segment compact"
-                                         GroupName="update-frequency"
-                                         Content="每周"
-                                         IsChecked="{Binding Update.UpdateCheckWeekly}"
-                                         AutomationProperties.Name="每周检查更新" />
-                            <RadioButton Classes="segment compact"
-                                         GroupName="update-frequency"
-                                         Content="从不"
-                                         IsChecked="{Binding Update.UpdateCheckNever}"
-                                         AutomationProperties.Name="不自动检查更新" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <TextBlock Text="检查频率" Classes="caption" VerticalAlignment="Center" />
+                            <Border Classes="segment" HorizontalAlignment="Left">
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <RadioButton Classes="segment compact"
+                                                 GroupName="update-frequency"
+                                                 Content="每天"
+                                                 IsChecked="{Binding Update.UpdateCheckDaily}"
+                                                 AutomationProperties.Name="每天检查更新" />
+                                    <RadioButton Classes="segment compact"
+                                                 GroupName="update-frequency"
+                                                 Content="每周"
+                                                 IsChecked="{Binding Update.UpdateCheckWeekly}"
+                                                 AutomationProperties.Name="每周检查更新" />
+                                    <RadioButton Classes="segment compact"
+                                                 GroupName="update-frequency"
+                                                 Content="从不"
+                                                 IsChecked="{Binding Update.UpdateCheckNever}"
+                                                 AutomationProperties.Name="不自动检查更新" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                         <WrapPanel Orientation="Horizontal">
                             <Button Content="检查更新"
                                     Command="{Binding Update.CheckCommand}"
-                                    IsEnabled="{Binding Update.CanCheck}"
                                     Classes="tonal compact"
                                     Margin="0,0,6,4"
                                     AutomationProperties.AutomationId="CheckUpdateButton" />
@@ -178,8 +222,14 @@
                                     Command="{Binding Update.InstallCommand}"
                                     IsVisible="{Binding Update.IsUpdateReady}"
                                     Classes="primary compact"
-                                    Margin="0,0,0,4"
+                                    Margin="0,0,6,4"
                                     AutomationProperties.AutomationId="InstallUpdateButton" />
+                            <Button Content="打开日志目录"
+                                    Command="{Binding OpenLogDirectoryCommand}"
+                                    Classes="text compact"
+                                    Margin="0,0,0,4"
+                                    AutomationProperties.Name="打开日志目录"
+                                    AutomationProperties.AutomationId="OpenLogDirectoryButton" />
                         </WrapPanel>
                         <ProgressBar Minimum="0"
                                      Maximum="100"

@@ -1,5 +1,13 @@
 namespace BiliExtractor.Core.Models;
 
+public enum VideoCodecPreference
+{
+    Auto,
+    Avc,
+    Hevc,
+    Av1,
+}
+
 public sealed class VideoStreamInfo
 {
     public int QualityId { get; init; }
@@ -13,6 +21,10 @@ public sealed class VideoStreamInfo
     public IReadOnlyList<string> BackupUrls { get; init; } = Array.Empty<string>();
 
     public string Codecs { get; init; } = string.Empty;
+
+    public int CodecId { get; init; }
+
+    public string FrameRate { get; init; } = string.Empty;
 
     public int Bandwidth { get; init; }
 

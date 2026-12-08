@@ -10,13 +10,12 @@ public interface IWbiKeyProvider
 
 public sealed class WbiKeyProvider : IWbiKeyProvider, IDisposable
 {
-    private static readonly TimeSpan DefaultTtl = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan DefaultTtl = TimeSpan.FromHours(2);
 
     private readonly IBiliHttpTransport _transport;
     private readonly TimeSpan _ttl;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private string? _mixinKey;
-    private DateTimeOffset _expiresAt;
+    private volatile CachedWbiKey? _cached;
 
     public WbiKeyProvider(IBiliHttpTransport transport, TimeSpan? ttl = null)
     {
@@ -26,12 +25,25 @@ public sealed class WbiKeyProvider : IWbiKeyProvider, IDisposable
 
     public async Task<string> GetMixinKeyAsync(bool forceRefresh, CancellationToken cancellationToken = default)
     {
+        if (!forceRefresh)
+        {
+            var cached = _cached;
+            if (cached is not null && DateTimeOffset.UtcNow < cached.ExpiresAt)
+            {
+                return cached.MixinKey;
+            }
+        }
+
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!forceRefresh && _mixinKey is not null && DateTimeOffset.UtcNow < _expiresAt)
+            if (!forceRefresh)
             {
-                return _mixinKey;
+                var cached = _cached;
+                if (cached is not null && DateTimeOffset.UtcNow < cached.ExpiresAt)
+                {
+                    return cached.MixinKey;
+                }
             }
 
             var response = await _transport.SendAsync(
@@ -48,19 +60,13 @@ public sealed class WbiKeyProvider : IWbiKeyProvider, IDisposable
             try
             {
                 using var document = JsonDocument.Parse(response.Body);
-                if (!document.RootElement.TryGetProperty("data", out var data)
-                    || !data.TryGetProperty("wbi_img", out var wbi)
-                    || !wbi.TryGetProperty("img_url", out var imgUrlElement)
-                    || !wbi.TryGetProperty("sub_url", out var subUrlElement))
+                if (!TryExtractMixinKey(document.RootElement, out var mixinKey))
                 {
                     throw new BiliException(BiliErrorKind.Parse, "WBI 密钥返回格式异常。");
                 }
 
-                var imgKey = ExtractKey(imgUrlElement.GetString());
-                var subKey = ExtractKey(subUrlElement.GetString());
-                _mixinKey = WbiSigner.ComputeMixinKey(imgKey, subKey);
-                _expiresAt = DateTimeOffset.UtcNow.Add(_ttl);
-                return _mixinKey;
+                _cached = new CachedWbiKey(mixinKey, DateTimeOffset.UtcNow.Add(_ttl));
+                return mixinKey;
             }
             catch (JsonException ex)
             {
@@ -71,6 +77,44 @@ public sealed class WbiKeyProvider : IWbiKeyProvider, IDisposable
         {
             _gate.Release();
         }
+    }
+
+    internal bool TrySeedFromNavPayload(JsonElement root)
+    {
+        try
+        {
+            if (!TryExtractMixinKey(root, out var mixinKey))
+            {
+                return false;
+            }
+
+            _cached = new CachedWbiKey(mixinKey, DateTimeOffset.UtcNow.Add(_ttl));
+            return true;
+        }
+        catch (BiliException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryExtractMixinKey(JsonElement root, out string mixinKey)
+    {
+        mixinKey = string.Empty;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("data", out var data)
+            || data.ValueKind != JsonValueKind.Object
+            || !data.TryGetProperty("wbi_img", out var wbi)
+            || wbi.ValueKind != JsonValueKind.Object
+            || !wbi.TryGetProperty("img_url", out var imgUrlElement)
+            || !wbi.TryGetProperty("sub_url", out var subUrlElement))
+        {
+            return false;
+        }
+
+        var imgKey = ExtractKey(imgUrlElement.GetString());
+        var subKey = ExtractKey(subUrlElement.GetString());
+        mixinKey = WbiSigner.ComputeMixinKey(imgKey, subKey);
+        return true;
     }
 
     private static string ExtractKey(string? url)
@@ -96,4 +140,6 @@ public sealed class WbiKeyProvider : IWbiKeyProvider, IDisposable
     }
 
     public void Dispose() => _gate.Dispose();
+
+    private sealed record CachedWbiKey(string MixinKey, DateTimeOffset ExpiresAt);
 }

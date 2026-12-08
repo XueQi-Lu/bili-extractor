@@ -11,6 +11,8 @@ public sealed class AppSettings
 
     public AppTheme Theme { get; set; } = AppTheme.Light;
 
+    public VideoCodecPreference PreferredVideoCodec { get; set; } = VideoCodecPreference.Auto;
+
     public double WindowWidth { get; set; } = 1280;
 
     public double WindowHeight { get; set; } = 860;

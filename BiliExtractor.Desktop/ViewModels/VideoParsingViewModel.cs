@@ -12,13 +12,17 @@ namespace BiliExtractor.Desktop.ViewModels;
 
 public sealed partial class VideoParsingViewModel : ObservableObject, IDisposable
 {
+    private const int MaxParseConcurrency = 3;
+
     private readonly BiliSession _session;
     private readonly IThumbnailService _thumbnailService;
     private readonly Func<ParsedVideoViewModel, Task> _addToQueue;
     private readonly Action<string> _setStatus;
     private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _activeParseCts;
     private int _generation;
     private bool _parseInProgress;
+    private bool _suppressSelectionSummary;
     private bool _disposed;
 
     public VideoParsingViewModel(
@@ -55,6 +59,20 @@ public sealed partial class VideoParsingViewModel : ObservableObject, IDisposabl
 
     public bool HasNoParsedItems => ParsedItems.Count == 0;
 
+    public bool IsParsing => _parseInProgress;
+
+    public void CancelParse()
+    {
+        try
+        {
+            _activeParseCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // 已结束的解析无需再次取消
+        }
+    }
+
     public async Task ParseAsync(
         string input,
         ExtractMode mode,
@@ -73,85 +91,77 @@ public sealed partial class VideoParsingViewModel : ObservableObject, IDisposabl
         }
 
         _parseInProgress = true;
+        OnPropertyChanged(nameof(IsParsing));
+        var parseCts = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            _lifetime.Token);
+        _activeParseCts = parseCts;
 
         try
         {
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(
-                cancellationToken,
-                _lifetime.Token);
-            var token = linked.Token;
+            var token = parseCts.Token;
             var generation = Interlocked.Increment(ref _generation);
 
             ClearResults();
 
             var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var keysLock = new object();
+            var completedCount = 0;
+            var results = new ParseLineOutcome[lines.Count];
+
+            SetStatus($"正在解析 1/{lines.Count} …");
+
+            using var gate = new SemaphoreSlim(Math.Min(MaxParseConcurrency, lines.Count));
+            var workers = new Task[lines.Count];
+
+            for (var index = 0; index < lines.Count; index++)
+            {
+                var lineIndex = index;
+                var rawLine = lines[index];
+                workers[index] = ParseSingleLineAsync(
+                    lineIndex,
+                    rawLine,
+                    lines.Count,
+                    mode,
+                    generation,
+                    keys,
+                    keysLock,
+                    gate,
+                    results,
+                    () => Interlocked.Increment(ref completedCount),
+                    token);
+            }
+
+            await Task.WhenAll(workers);
+
+            if (IsStale(generation, token))
+            {
+                DisposeOutcomeItems(results);
+                if (!_disposed && !_lifetime.IsCancellationRequested && token.IsCancellationRequested)
+                {
+                    SetStatus("已取消解析。");
+                }
+
+                return;
+            }
+
             var succeeded = 0;
             var failed = 0;
             string? firstError = null;
 
-            for (var index = 0; index < lines.Count; index++)
+            foreach (var outcome in results)
             {
-                if (IsStale(generation, token))
+                if (outcome.Item is not null)
                 {
-                    return;
-                }
-
-                SetStatus($"正在解析 {index + 1}/{lines.Count} …");
-
-                try
-                {
-                    var link = await _session.ParseLinkAsync(lines[index], token);
-                    if (IsStale(generation, token))
-                    {
-                        return;
-                    }
-
-                    if (!keys.Add(LinkKey(link)))
-                    {
-                        continue;
-                    }
-
-                    var metadata = await _session.Api.ResolveAsync(link, token);
-                    if (IsStale(generation, token))
-                    {
-                        return;
-                    }
-
-                    var item = new ParsedVideoViewModel(
-                        _session,
-                        link,
-                        metadata,
-                        _thumbnailService,
-                        _addToQueue)
-                    {
-                        Mode = mode,
-                    };
-
-                    ParsedItems.Add(item);
-                    _ = item.LoadCoverThumbnailAsync(token);
-
-                    if (mode != ExtractMode.Cover)
-                    {
-                        SetStatus($"正在读取画质 {index + 1}/{lines.Count} …");
-                        await item.ProbeQualitiesAsync(token);
-                    }
-
+                    ParsedItems.Add(outcome.Item);
+                    _ = outcome.Item.LoadCoverThumbnailAsync(token);
                     succeeded++;
                 }
-                catch (OperationCanceledException) when (token.IsCancellationRequested)
-                {
-                    return;
-                }
-                catch (Exception ex)
+                else if (outcome.ErrorMessage is not null)
                 {
                     failed++;
-                    firstError ??= ex.Message;
+                    firstError ??= outcome.ErrorMessage;
                 }
-            }
-
-            if (IsStale(generation, token))
-            {
-                return;
             }
 
             var truncatedHint = truncated ? $"（超过 {LinkInputNormalizer.MaxItems} 条的部分已忽略）" : string.Empty;
@@ -161,9 +171,131 @@ public sealed partial class VideoParsingViewModel : ObservableObject, IDisposabl
         }
         finally
         {
+            if (ReferenceEquals(_activeParseCts, parseCts))
+            {
+                _activeParseCts = null;
+            }
+
+            parseCts.Dispose();
             _parseInProgress = false;
+            OnPropertyChanged(nameof(IsParsing));
         }
     }
+
+    private async Task ParseSingleLineAsync(
+        int index,
+        string rawLine,
+        int total,
+        ExtractMode mode,
+        int generation,
+        HashSet<string> keys,
+        object keysLock,
+        SemaphoreSlim gate,
+        ParseLineOutcome[] results,
+        Func<int> incrementCompleted,
+        CancellationToken token)
+    {
+        try
+        {
+            await gate.WaitAsync(token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        try
+        {
+            if (IsStale(generation, token))
+            {
+                return;
+            }
+
+            var link = await _session.ParseLinkAsync(rawLine, token);
+            if (IsStale(generation, token))
+            {
+                return;
+            }
+
+            bool added;
+            lock (keysLock)
+            {
+                added = keys.Add(LinkKey(link));
+            }
+
+            if (!added)
+            {
+                var doneDup = incrementCompleted();
+                if (!IsStale(generation, token) && doneDup < total)
+                {
+                    SetStatus($"正在解析 {doneDup + 1}/{total} …");
+                }
+
+                return;
+            }
+
+            var metadata = await _session.Api.ResolveAsync(link, token);
+            if (IsStale(generation, token))
+            {
+                return;
+            }
+
+            var item = new ParsedVideoViewModel(
+                _session,
+                link,
+                metadata,
+                _thumbnailService,
+                _addToQueue)
+            {
+                Mode = mode,
+            };
+
+            if (mode != ExtractMode.Cover)
+            {
+                await item.ProbeQualitiesAsync(token);
+            }
+
+            if (IsStale(generation, token))
+            {
+                item.Dispose();
+                return;
+            }
+
+            results[index] = new ParseLineOutcome(item, null);
+            var done = incrementCompleted();
+            if (!IsStale(generation, token) && done < total)
+            {
+                SetStatus($"正在解析 {done + 1}/{total} …");
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // 取消时安静退出
+        }
+        catch (Exception ex)
+        {
+            results[index] = new ParseLineOutcome(null, ex.Message);
+            var done = incrementCompleted();
+            if (!IsStale(generation, token) && done < total)
+            {
+                SetStatus($"正在解析 {done + 1}/{total} …");
+            }
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private static void DisposeOutcomeItems(ParseLineOutcome[] outcomes)
+    {
+        foreach (var outcome in outcomes)
+        {
+            outcome.Item?.Dispose();
+        }
+    }
+
+    private readonly record struct ParseLineOutcome(ParsedVideoViewModel? Item, string? ErrorMessage);
 
     public async Task RefreshQualitiesAsync(CancellationToken cancellationToken = default)
     {
@@ -237,9 +369,17 @@ public sealed partial class VideoParsingViewModel : ObservableObject, IDisposabl
 
     private void ApplyParsedSelection(Action<ParsedVideoViewModel> action)
     {
-        foreach (var item in ParsedItems)
+        _suppressSelectionSummary = true;
+        try
         {
-            action(item);
+            foreach (var item in ParsedItems)
+            {
+                action(item);
+            }
+        }
+        finally
+        {
+            _suppressSelectionSummary = false;
         }
 
         NotifyParsedSelectionChanged();
@@ -274,8 +414,7 @@ public sealed partial class VideoParsingViewModel : ObservableObject, IDisposabl
 
     private void OnParsedItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ParsedVideoViewModel.SelectedCount)
-            or nameof(ParsedVideoViewModel.SelectionSummary))
+        if (!_suppressSelectionSummary && e.PropertyName == nameof(ParsedVideoViewModel.SelectedCount))
         {
             NotifyParsedSelectionChanged();
         }

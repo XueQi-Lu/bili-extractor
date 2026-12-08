@@ -33,15 +33,18 @@ public sealed partial class DownloadTaskItem : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProgressPercent))]
     [NotifyPropertyChangedFor(nameof(ProgressText))]
+    [NotifyPropertyChangedFor(nameof(EtaText))]
     private long _downloadedBytes;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProgressPercent))]
     [NotifyPropertyChangedFor(nameof(ProgressText))]
+    [NotifyPropertyChangedFor(nameof(EtaText))]
     private long _totalBytes;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SpeedText))]
+    [NotifyPropertyChangedFor(nameof(EtaText))]
     private double _speedBytesPerSecond;
 
     [ObservableProperty]
@@ -70,6 +73,43 @@ public sealed partial class DownloadTaskItem : ObservableObject
         : $"{ProgressPercent:0.0}% · {FormatBytes(DownloadedBytes)} / {FormatBytes(TotalBytes)}";
 
     public string SpeedText => SpeedBytesPerSecond <= 0 ? string.Empty : $"{FormatBytes((long)SpeedBytesPerSecond)}/s";
+
+    public string EtaText
+    {
+        get
+        {
+            if (Status != DownloadStatus.Downloading
+                || SpeedBytesPerSecond <= 0
+                || TotalBytes <= 0
+                || DownloadedBytes >= TotalBytes)
+            {
+                return string.Empty;
+            }
+
+            var remainingSeconds = (TotalBytes - DownloadedBytes) / SpeedBytesPerSecond;
+            if (double.IsNaN(remainingSeconds) || double.IsInfinity(remainingSeconds) || remainingSeconds <= 0)
+            {
+                return string.Empty;
+            }
+
+            var seconds = (long)Math.Ceiling(remainingSeconds);
+            if (seconds < 60)
+            {
+                return $"剩余 {seconds} 秒";
+            }
+
+            var minutes = seconds / 60;
+            var remSec = seconds % 60;
+            if (minutes < 60)
+            {
+                return remSec > 0 ? $"剩余 {minutes} 分 {remSec} 秒" : $"剩余 {minutes} 分";
+            }
+
+            var hours = minutes / 60;
+            var remMin = minutes % 60;
+            return remMin > 0 ? $"剩余 {hours} 小时 {remMin} 分" : $"剩余 {hours} 小时";
+        }
+    }
 
     public string StatusText => Status switch
     {

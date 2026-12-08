@@ -29,6 +29,7 @@ public static class RetryPolicy
                 BiliErrorKind.RegionRestricted => false,
                 BiliErrorKind.PaidContent => false,
                 BiliErrorKind.ChargingExclusive => false,
+                BiliErrorKind.LoginRequired => false,
                 BiliErrorKind.Credential => false,
                 BiliErrorKind.Parse => false,
                 BiliErrorKind.Unsupported => false,
@@ -42,6 +43,37 @@ public static class RetryPolicy
         if (exception is HttpRequestException or IOException or TimeoutException)
         {
             return true;
+        }
+
+        return true;
+    }
+
+    public static bool ShouldFallbackToBackup(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+
+        if (exception is OperationCanceledException)
+        {
+            return false;
+        }
+
+        if (exception is BiliException biliException)
+        {
+            return biliException.Kind switch
+            {
+                BiliErrorKind.Storage => false,
+                BiliErrorKind.Mux => false,
+                BiliErrorKind.InvalidLink => false,
+                BiliErrorKind.Unsupported => false,
+                BiliErrorKind.Parse => false,
+                BiliErrorKind.Credential => false,
+                BiliErrorKind.LoginRequired => false,
+                BiliErrorKind.PaidContent => false,
+                BiliErrorKind.ChargingExclusive => false,
+                BiliErrorKind.RegionRestricted => false,
+                // 单个 CDN 节点返回 403/404/410/网络/超时错误时应尝试切换备用线路。
+                _ => true,
+            };
         }
 
         return true;

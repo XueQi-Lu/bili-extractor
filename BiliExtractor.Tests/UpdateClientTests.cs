@@ -2,6 +2,9 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using BiliExtractor.Core.Updates;
+using BiliExtractor.Desktop.Models;
+using BiliExtractor.Desktop.Services;
+using BiliExtractor.Desktop.ViewModels;
 using BiliExtractor.Tests.Support;
 
 namespace BiliExtractor.Tests;
@@ -354,6 +357,161 @@ public class UpdateClientTests
 
         Assert.Equal(new string('b', 64), GitHubUpdateClient.ParseSha256Sums(text, ZipName));
         Assert.Null(GitHubUpdateClient.ParseSha256Sums(text, "missing.zip"));
+    }
+
+    [Fact]
+    public async Task UpdateViewModel_CheckFailure_DoesNotPersistLastUpdateCheckUtc()
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var settingsPath = Path.Combine(directory, "settings.json");
+            var settingsService = new SettingsService(settingsPath);
+            var settings = new AppSettings
+            {
+                UpdateCheckFrequency = UpdateCheckFrequency.Weekly,
+                LastUpdateCheckUtc = null,
+            };
+
+            using var http = new HttpClient(new StubHttpMessageHandler(_ =>
+                throw new HttpRequestException("offline")));
+            using var client = new GitHubUpdateClient(http);
+            using var vm = new UpdateViewModel(settings, settingsService, () => { }, client);
+
+            await vm.CheckOnStartupAsync();
+
+            Assert.Null(settings.LastUpdateCheckUtc);
+            Assert.False(File.Exists(settingsPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateViewModel_HasUpdateIndicator_IsTrueWhenNewReleaseAvailable()
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var json = """
+            [
+              {
+                "tag_name": "native-v9.9.9",
+                "name": "v9.9.9",
+                "body": "新功能",
+                "draft": false,
+                "prerelease": false,
+                "assets": [
+                  { "name": "bili-extractor-native-9.9.9-win-x64.zip", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v9.9.9/bili-extractor-native-9.9.9-win-x64.zip", "size": 100 },
+                  { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v9.9.9/SHA256SUMS-native.txt", "size": 64 }
+                ]
+              }
+            ]
+            """;
+            var settingsService = new SettingsService(Path.Combine(directory, "settings.json"));
+            var settings = new AppSettings();
+            using var http = new HttpClient(new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json(json)));
+            using var client = new GitHubUpdateClient(http);
+            using var vm = new UpdateViewModel(settings, settingsService, () => { }, client);
+
+            Assert.False(vm.HasUpdateIndicator);
+            await vm.CheckCommand.ExecuteAsync(null);
+
+            Assert.True(vm.IsUpdateAvailable);
+            Assert.True(vm.HasUpdateIndicator);
+            Assert.Contains("更新", vm.SettingsTooltip);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task CheckForUpdate_UsesETagCacheOn304NotModified()
+    {
+        var json = """
+        [
+          {
+            "tag_name": "native-v1.3.0",
+            "name": "v1.3.0",
+            "body": "ETag test",
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+              { "name": "bili-extractor-native-1.3.0-win-x64.zip", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.3.0/bili-extractor-native-1.3.0-win-x64.zip", "size": 100 },
+              { "name": "SHA256SUMS-native.txt", "browser_download_url": "https://github.com/ailciat/bili-extractor/releases/download/native-v1.3.0/SHA256SUMS-native.txt", "size": 64 }
+            ]
+          }
+        ]
+        """;
+
+        var call = 0;
+        string? observedIfNoneMatch = null;
+        using var http = new HttpClient(new StubHttpMessageHandler(request =>
+        {
+            call++;
+            if (call == 1)
+            {
+                var first = StubHttpMessageHandler.Json(json);
+                first.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"v130-etag\"");
+                return first;
+            }
+
+            observedIfNoneMatch = request.Headers.IfNoneMatch.ToString();
+            return new HttpResponseMessage(HttpStatusCode.NotModified);
+        }));
+        using var client = new GitHubUpdateClient(http);
+
+        var r1 = await client.CheckForUpdateAsync(new Version(1, 0, 0));
+        var r2 = await client.CheckForUpdateAsync(new Version(1, 0, 0));
+
+        Assert.NotNull(r1);
+        Assert.NotNull(r2);
+        Assert.Equal(r1!.Version, r2!.Version);
+        Assert.Equal("\"v130-etag\"", observedIfNoneMatch);
+    }
+
+    [Fact]
+    public async Task Download_MissingShaEntry_FailsBeforeDownloadingZip()
+    {
+        var zipRequested = false;
+        using var http = new HttpClient(new StubHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.Contains("sha"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($"{new string('a', 64)}  unrelated.zip"),
+                };
+            }
+
+            zipRequested = true;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(Encoding.UTF8.GetBytes("zip")),
+            };
+        }));
+        using var client = new GitHubUpdateClient(http);
+        var directory = NewTempDirectory();
+        try
+        {
+            await Assert.ThrowsAsync<UpdateChecksumException>(() =>
+                client.DownloadAsync(NewRelease(), directory));
+            Assert.False(zipRequested);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public void FormalTagParsing_OverflowVersion_ReturnsFalseWithoutThrowing()
+    {
+        Assert.False(UpdateVersion.TryParseFormalTag("native-v999999999999999999.0.0", out _));
     }
 
     private static UpdateRelease NewRelease() => new(

@@ -269,6 +269,33 @@ public class UpdateInstallerTests
         }
     }
 
+    [Fact]
+    public void Install_BackupSameAsTarget_IsRejected()
+    {
+        var root = NewTempDirectory();
+        try
+        {
+            var target = Path.Combine(root, "app");
+            Directory.CreateDirectory(target);
+            WriteFile(target, "BiliExtractor.Desktop.exe", "old");
+            var zip = CreateZip(root, "new-");
+
+            var result = UpdateInstaller.Install(new UpdateInstallRequest(
+                zip,
+                HashFile(zip),
+                target,
+                target));
+
+            Assert.False(result.Success);
+            Assert.Contains("备份目录", result.Message);
+            Assert.Equal("old", File.ReadAllText(Path.Combine(target, "BiliExtractor.Desktop.exe")));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     private static string CreateZip(string directory, string prefix, params string[] extraFiles)
     {
         var zipPath = Path.Combine(directory, "package-" + Guid.NewGuid().ToString("N") + ".zip");

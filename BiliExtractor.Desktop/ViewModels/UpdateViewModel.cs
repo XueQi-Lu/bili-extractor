@@ -14,6 +14,7 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
     private readonly Action _requestShutdown;
     private readonly GitHubUpdateClient _client;
     private readonly Version _currentVersion;
+    private readonly CancellationTokenSource _lifetimeCts = new();
     private CancellationTokenSource? _downloadCts;
     private UpdateRelease? _release;
     private DownloadedUpdate? _package;
@@ -68,6 +69,10 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
     public bool CanDownload => IsUpdateAvailable && !IsDownloading && !IsUpdateReady && _release is not null;
 
     public bool CanInstall => IsUpdateReady && !_installing && _package is not null;
+
+    public bool HasUpdateIndicator => IsUpdateAvailable || IsUpdateReady;
+
+    public string SettingsTooltip => HasUpdateIndicator ? "设置（有可用更新）" : "设置";
 
     public bool UpdateCheckDaily
     {
@@ -158,13 +163,19 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
         StatusText = "正在检查更新…";
         LatestVersionText = "正在检查…";
 
+        var checkSucceeded = false;
+
         try
         {
-            var release = await _client.CheckForUpdateAsync(_currentVersion).ConfigureAwait(true);
+            var release = await _client
+                .CheckForUpdateAsync(_currentVersion, _lifetimeCts.Token)
+                .ConfigureAwait(true);
             if (_disposed)
             {
                 return;
             }
+
+            checkSucceeded = true;
 
             if (release is null)
             {
@@ -212,8 +223,11 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
         finally
         {
             IsChecking = false;
-            _settings.LastUpdateCheckUtc = DateTimeOffset.UtcNow;
-            _settingsService.Save(_settings);
+            if (checkSucceeded && !_disposed)
+            {
+                _settings.LastUpdateCheckUtc = DateTimeOffset.UtcNow;
+                _settingsService.Save(_settings);
+            }
         }
     }
 
@@ -374,7 +388,12 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
             startInfo.ArgumentList.Add("--log");
             startInfo.ArgumentList.Add(logPath);
 
-            Process.Start(startInfo);
+            using var updaterProcess = Process.Start(startInfo);
+            if (updaterProcess is null)
+            {
+                throw new InvalidOperationException("未能启动更新器进程。");
+            }
+
             StatusText = "正在重启以完成更新…";
             _requestShutdown();
         }
@@ -411,6 +430,8 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanCheck));
         OnPropertyChanged(nameof(CanDownload));
         OnPropertyChanged(nameof(CanInstall));
+        OnPropertyChanged(nameof(HasUpdateIndicator));
+        OnPropertyChanged(nameof(SettingsTooltip));
         CheckCommand.NotifyCanExecuteChanged();
         DownloadCommand.NotifyCanExecuteChanged();
         InstallCommand.NotifyCanExecuteChanged();
@@ -432,6 +453,8 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        _lifetimeCts.Cancel();
+        _lifetimeCts.Dispose();
         _downloadCts?.Cancel();
         _downloadCts?.Dispose();
         _downloadCts = null;

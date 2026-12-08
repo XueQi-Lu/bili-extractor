@@ -6,18 +6,46 @@ public static class FfmpegLocator
 {
     public const string EnvironmentVariable = "BILI_EXTRACTOR_FFMPEG";
 
+    private static volatile string? _cachedDefaultPath;
+
     public static string? Find(string? explicitPath = null)
     {
+        if (string.IsNullOrWhiteSpace(explicitPath) && !HasEnvironmentOverride())
+        {
+            var cached = _cachedDefaultPath;
+            if (!string.IsNullOrWhiteSpace(cached) && File.Exists(cached))
+            {
+                return cached;
+            }
+        }
+
         foreach (var candidate in Candidates(explicitPath))
         {
             if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(candidate))
             {
+                if (string.IsNullOrWhiteSpace(explicitPath) && !HasEnvironmentOverride())
+                {
+                    _cachedDefaultPath = candidate;
+                }
+
                 return candidate;
             }
         }
 
-        return FindOnPath();
+        var fromPath = FindOnPath();
+        if (!string.IsNullOrWhiteSpace(fromPath)
+            && string.IsNullOrWhiteSpace(explicitPath)
+            && !HasEnvironmentOverride())
+        {
+            _cachedDefaultPath = fromPath;
+        }
+
+        return fromPath;
     }
+
+    private static bool HasEnvironmentOverride()
+        => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(EnvironmentVariable))
+            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("FFMPEG_PATH"));
 
     public static IReadOnlyList<string> GetExecutableNames()
         => OperatingSystem.IsWindows()

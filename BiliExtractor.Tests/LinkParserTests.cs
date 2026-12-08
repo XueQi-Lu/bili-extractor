@@ -178,6 +178,23 @@ public class LinkParserTests
         Assert.Equal(BiliErrorKind.ShortLinkFailed, exception.Kind);
     }
 
+    [Fact]
+    public void Parse_DirectB23KnownIdsAndMobileHost_AvoidsShortLinkResolution()
+    {
+        var b23Bv = _parser.Parse("https://b23.tv/BV1GJ411x7h7?p=3");
+        Assert.Equal(LinkKind.Video, b23Bv.Kind);
+        Assert.Equal("BV1GJ411x7h7", b23Bv.Bvid);
+        Assert.Equal(3, b23Bv.Page);
+
+        var b23Ep = _parser.Parse("b23.tv/ep123456");
+        Assert.Equal(LinkKind.BangumiEpisode, b23Ep.Kind);
+        Assert.Equal(123456, b23Ep.EpisodeId);
+
+        var mobile = _parser.Parse("m.bilibili.com/video/BV1GJ411x7h7");
+        Assert.Equal(LinkKind.Video, mobile.Kind);
+        Assert.Equal("BV1GJ411x7h7", mobile.Bvid);
+    }
+
     private sealed class StubShortLinkResolver : IShortLinkResolver
     {
         private readonly Uri _target;

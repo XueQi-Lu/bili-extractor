@@ -22,14 +22,13 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
     private readonly IFfmpegMuxer _muxer;
     private readonly bool _ownsDownloader;
     private readonly Channel<WorkItem> _channel;
-    private readonly SemaphoreSlim _slots;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly Dictionary<string, WorkItem> _items = new(StringComparer.Ordinal);
     private readonly object _itemsLock = new();
     private readonly object _pathsLock = new();
     private readonly HashSet<string> _reservedPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Task[] _workers;
-    private bool _disposed;
+    private int _disposed;
 
     public DownloadEngine(DownloadEngineOptions? options = null)
     {
@@ -56,7 +55,6 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             SingleReader = false,
             SingleWriter = false,
         });
-        _slots = new SemaphoreSlim(_options.MaxConcurrency, _options.MaxConcurrency);
 
         _workers = Enumerable
             .Range(0, _options.MaxConcurrency)
@@ -82,7 +80,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
 
     public DownloadTaskItem Enqueue(DownloadRequest request, CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ValidateRequest(request);
 
         var task = new DownloadTaskItem
@@ -116,7 +114,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
 
     public async Task<DownloadTaskItem> EnqueueAsync(DownloadRequest request, CancellationToken cancellationToken = default)
     {
-        var task = Enqueue(request);
+        var task = Enqueue(request, cancellationToken);
         return await WaitForAsync(task, cancellationToken).ConfigureAwait(false);
     }
 
@@ -176,7 +174,8 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         WorkItem? item;
         lock (_itemsLock)
         {
-            if (!_items.TryGetValue(taskId, out item) || item.TaskItem.Status != DownloadStatus.Failed)
+            if (!_items.TryGetValue(taskId, out item)
+                || item.TaskItem.Status is not (DownloadStatus.Failed or DownloadStatus.Canceled))
             {
                 return null;
             }
@@ -196,20 +195,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             }
         }
 
-        if (!item.TryCancel())
-        {
-            return false;
-        }
-
-        if (item.TaskItem.Status == DownloadStatus.Queued)
-        {
-            item.TaskItem.SpeedBytesPerSecond = 0;
-            item.TaskItem.FinishedAt = DateTimeOffset.Now;
-            SetStatus(item.TaskItem, DownloadStatus.Canceled);
-            item.Completion.TrySetResult(item.TaskItem);
-        }
-
-        return true;
+        return CancelWorkItem(item);
     }
 
     public int CancelAll()
@@ -223,13 +209,31 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         var canceled = 0;
         foreach (var item in items)
         {
-            if (item.TryCancel())
+            if (CancelWorkItem(item))
             {
                 canceled++;
             }
         }
 
         return canceled;
+    }
+
+    private bool CancelWorkItem(WorkItem item)
+    {
+        if (!item.TryCancel(out var canceledWhileQueued))
+        {
+            return false;
+        }
+
+        if (canceledWhileQueued)
+        {
+            item.TaskItem.SpeedBytesPerSecond = 0;
+            item.TaskItem.FinishedAt = DateTimeOffset.Now;
+            SetStatus(item.TaskItem, DownloadStatus.Canceled);
+            item.Completion.TrySetResult(item.TaskItem);
+        }
+
+        return true;
     }
 
     private async Task WorkerLoopAsync()
@@ -239,27 +243,19 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         {
             while (reader.TryRead(out var item))
             {
-                await _slots.WaitAsync().ConfigureAwait(false);
+                // 已取消并在排队阶段被清理的任务不再进入下载流程。
+                if (!item.TryBeginProcessing())
+                {
+                    continue;
+                }
+
                 try
                 {
-                    // 已取消并在排队阶段被清理的任务不再进入下载流程。
-                    if (!item.TryBeginProcessing())
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        await ProcessAsync(item).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        item.CompleteProcessing();
-                    }
+                    await ProcessAsync(item).ConfigureAwait(false);
                 }
                 finally
                 {
-                    _slots.Release();
+                    item.CompleteProcessing();
                 }
             }
         }
@@ -334,12 +330,23 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         {
             try
             {
-                item.TaskItem.DownloadedBytes = 0;
-                item.TaskItem.TotalBytes = 0;
+                if (attempt == 0)
+                {
+                    item.TaskItem.DownloadedBytes = 0;
+                    item.TaskItem.TotalBytes = 0;
+                    item.LatestDownloadedBytes = 0;
+                    item.LatestTotalBytes = 0;
+                    item.DashVideoCompleted = false;
+                    item.DashAudioCompleted = false;
+                    item.DashVideoBytes = 0;
+                    item.DashAudioBytes = 0;
+                    CleanupPartials(item);
+                }
+
                 item.TaskItem.SpeedBytesPerSecond = 0;
                 item.LastSampleTimestamp = 0;
                 item.LastSampleBytes = 0;
-                CleanupPartials(item);
+                item.SmoothedSpeedBytesPerSecond = 0;
 
                 await DownloadCoreAsync(item, token).ConfigureAwait(false);
                 return;
@@ -354,7 +361,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
                 item.TaskItem.RetryCount = attempt;
                 item.TaskItem.ErrorMessage = ex.Message;
                 item.TaskItem.ErrorKind = DescribeErrorKind(ex);
-                CleanupPartials(item);
+                // 保留已下载的 .part 分片，下一次重试通过 HTTP Range 断点续传。
                 Raise(item.TaskItem);
 
                 if (_options.RetryDelay > TimeSpan.Zero)
@@ -378,6 +385,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
                     item,
                     BuildUris(request.CoverUrl, Array.Empty<string>()),
                     finalPath,
+                    remuxAudio: false,
                     token).ConfigureAwait(false);
                 return;
 
@@ -386,6 +394,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
                     item,
                     BuildUris(request.AudioUrl, request.AudioBackupUrls),
                     finalPath,
+                    remuxAudio: true,
                     token).ConfigureAwait(false);
                 return;
 
@@ -398,6 +407,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
                     item,
                     BuildUris(request.MergedUrl ?? request.VideoUrl, request.VideoBackupUrls),
                     finalPath,
+                    remuxAudio: false,
                     token).ConfigureAwait(false);
                 return;
 
@@ -410,6 +420,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         WorkItem item,
         IReadOnlyList<Uri> uris,
         string finalPath,
+        bool remuxAudio,
         CancellationToken token)
     {
         var partPath = finalPath + ".part";
@@ -421,8 +432,17 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             progress => ReportProgress(item, progress.BytesReceived, progress.TotalBytes),
             token).ConfigureAwait(false);
 
+        FlushProgress(item);
         token.ThrowIfCancellationRequested();
-        File.Move(partPath, finalPath);
+
+        if (remuxAudio)
+        {
+            await _muxer.RemuxAudioAsync(partPath, finalPath, token).ConfigureAwait(false);
+        }
+        else
+        {
+            File.Move(partPath, finalPath, overwrite: true);
+        }
     }
 
     private async Task DownloadDashAsync(WorkItem item, string finalPath, CancellationToken token)
@@ -430,31 +450,142 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         var request = item.GetRequest();
         var videoPart = finalPath + ".video.part";
         var audioPart = finalPath + ".audio.part";
-        var videoBytes = 0L;
+        var videoUris = BuildUris(request.VideoUrl, request.VideoBackupUrls);
+        var audioUris = BuildUris(request.AudioUrl, request.AudioBackupUrls);
 
-        await DownloadWithFallbackAsync(
-            item,
-            BuildUris(request.VideoUrl, request.VideoBackupUrls),
-            videoPart,
-            progress =>
+        var videoReceived = item.DashVideoCompleted ? item.DashVideoBytes : 0L;
+        var videoTotal = item.DashVideoCompleted ? item.DashVideoBytes : 0L;
+        var audioReceived = item.DashAudioCompleted ? item.DashAudioBytes : 0L;
+        var audioTotal = item.DashAudioCompleted ? item.DashAudioBytes : 0L;
+        var progressLock = new object();
+
+        void ReportCombinedProgress()
+        {
+            var received = Volatile.Read(ref videoReceived) + Volatile.Read(ref audioReceived);
+            var vTotal = Volatile.Read(ref videoTotal);
+            var aTotal = Volatile.Read(ref audioTotal);
+            long? combinedTotal = vTotal > 0 && aTotal > 0 ? vTotal + aTotal : null;
+
+            lock (progressLock)
             {
-                videoBytes = progress.BytesReceived;
-                ReportProgress(item, progress.BytesReceived, progress.TotalBytes);
-            },
-            token).ConfigureAwait(false);
+                ReportProgress(item, received, combinedTotal);
+            }
+        }
 
-        item.TaskItem.DownloadedBytes = videoBytes;
+        using var dashCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var dashToken = dashCts.Token;
 
-        await DownloadWithFallbackAsync(
-            item,
-            BuildUris(request.AudioUrl, request.AudioBackupUrls),
-            audioPart,
-            progress => ReportProgress(
-                item,
-                videoBytes + progress.BytesReceived,
-                progress.TotalBytes is null ? null : videoBytes + progress.TotalBytes),
-            token).ConfigureAwait(false);
+        async Task RunStreamAsync(
+            bool alreadyCompleted,
+            IReadOnlyList<Uri> uris,
+            string partPath,
+            bool isVideo)
+        {
+            if (alreadyCompleted && File.Exists(partPath))
+            {
+                return;
+            }
 
+            try
+            {
+                await DownloadWithFallbackAsync(
+                    item,
+                    uris,
+                    partPath,
+                    progress =>
+                    {
+                        if (isVideo)
+                        {
+                            Interlocked.Exchange(ref videoReceived, progress.BytesReceived);
+                            if (progress.TotalBytes is > 0)
+                            {
+                                Interlocked.Exchange(ref videoTotal, progress.TotalBytes.Value);
+                            }
+                        }
+                        else
+                        {
+                            Interlocked.Exchange(ref audioReceived, progress.BytesReceived);
+                            if (progress.TotalBytes is > 0)
+                            {
+                                Interlocked.Exchange(ref audioTotal, progress.TotalBytes.Value);
+                            }
+                        }
+
+                        ReportCombinedProgress();
+                    },
+                    dashToken).ConfigureAwait(false);
+
+                if (isVideo)
+                {
+                    var finalVideoBytes = Volatile.Read(ref videoReceived);
+                    if (finalVideoBytes <= 0 && File.Exists(partPath))
+                    {
+                        finalVideoBytes = new FileInfo(partPath).Length;
+                        Interlocked.Exchange(ref videoReceived, finalVideoBytes);
+                    }
+
+                    if (Volatile.Read(ref videoTotal) <= 0)
+                    {
+                        Interlocked.Exchange(ref videoTotal, finalVideoBytes);
+                    }
+
+                    item.DashVideoBytes = finalVideoBytes;
+                    item.DashVideoCompleted = true;
+                }
+                else
+                {
+                    var finalAudioBytes = Volatile.Read(ref audioReceived);
+                    if (finalAudioBytes <= 0 && File.Exists(partPath))
+                    {
+                        finalAudioBytes = new FileInfo(partPath).Length;
+                        Interlocked.Exchange(ref audioReceived, finalAudioBytes);
+                    }
+
+                    if (Volatile.Read(ref audioTotal) <= 0)
+                    {
+                        Interlocked.Exchange(ref audioTotal, finalAudioBytes);
+                    }
+
+                    item.DashAudioBytes = finalAudioBytes;
+                    item.DashAudioCompleted = true;
+                }
+
+                ReportCombinedProgress();
+            }
+            catch
+            {
+                // 任一条流失败时立即停止另一条流，避免浪费带宽；局部 .part 保留用于重试续传。
+                dashCts.Cancel();
+                throw;
+            }
+        }
+
+        var videoTask = RunStreamAsync(item.DashVideoCompleted, videoUris, videoPart, isVideo: true);
+        var audioTask = RunStreamAsync(item.DashAudioCompleted, audioUris, audioPart, isVideo: false);
+
+        try
+        {
+            await Task.WhenAll(videoTask, audioTask).ConfigureAwait(false);
+        }
+        catch when (!token.IsCancellationRequested)
+        {
+            // 若某条流因真正业务/网络错误触发 dashCts 取消了另一条流，优先抛出原始非取消异常。
+            if (videoTask.IsFaulted && videoTask.Exception?.InnerException is { } videoEx
+                && videoEx is not OperationCanceledException)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(videoEx).Throw();
+            }
+
+            if (audioTask.IsFaulted && audioTask.Exception?.InnerException is { } audioEx
+                && audioEx is not OperationCanceledException)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(audioEx).Throw();
+            }
+
+            throw;
+        }
+
+        FlushProgress(item);
         token.ThrowIfCancellationRequested();
         SetStatus(item.TaskItem, DownloadStatus.Merging);
 
@@ -478,19 +609,17 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             try
             {
                 await _downloader
-                    .DownloadAsync(uris[index], destinationPath, onProgress, token)
+                    .DownloadAsync(uris[index], destinationPath, onProgress, resume: true, token)
                     .ConfigureAwait(false);
                 return;
             }
             catch (OperationCanceledException)
             {
-                DeleteIfExists(destinationPath);
                 throw;
             }
-            catch (Exception ex) when (index < uris.Count - 1 && RetryPolicy.ShouldRetry(ex))
+            catch (Exception ex) when (index < uris.Count - 1 && RetryPolicy.ShouldFallbackToBackup(ex))
             {
                 lastError = ex;
-                DeleteIfExists(destinationPath);
                 item.TaskItem.ErrorMessage = ex.Message;
             }
         }
@@ -498,7 +627,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         throw lastError ?? new IOException("没有可用的下载地址。");
     }
 
-    private static IReadOnlyList<Uri> BuildUris(string? primary, IReadOnlyList<string> backups)
+    internal static IReadOnlyList<Uri> BuildUris(string? primary, IReadOnlyList<string> backups)
     {
         var uris = new List<Uri>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -521,17 +650,40 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             Add(backup);
         }
 
-        return uris;
+        return uris.OrderBy(GetCdnPriority).ToList();
+    }
+
+    private static int GetCdnPriority(Uri uri)
+    {
+        var host = uri.Host;
+
+        if (host.EndsWith(".mcdn.bilivideo.cn", StringComparison.OrdinalIgnoreCase)
+            || host.Contains(".mcdn.", StringComparison.OrdinalIgnoreCase)
+            || host.Contains(".pcdn.", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".szbdyd.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("szbdyd.com", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".mountaintoys.cn", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("mountaintoys.cn", StringComparison.OrdinalIgnoreCase))
+        {
+            return 2;
+        }
+
+        if (host.StartsWith("upos-", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".bilivideo.com", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".akamaized.net", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        return 1;
     }
 
     private void ReportProgress(WorkItem item, long downloaded, long? total)
     {
-        var task = item.TaskItem;
-        task.DownloadedBytes = downloaded;
-
+        item.LatestDownloadedBytes = downloaded;
         if (total is > 0)
         {
-            task.TotalBytes = total.Value;
+            item.LatestTotalBytes = total.Value;
         }
 
         var now = Stopwatch.GetTimestamp();
@@ -539,20 +691,51 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         {
             item.LastSampleTimestamp = now;
             item.LastSampleBytes = downloaded;
+            ApplyProgressToTask(item, downloaded, total);
             return;
         }
 
         var seconds = (now - item.LastSampleTimestamp) / (double)Stopwatch.Frequency;
-        if (seconds < 0.4)
+        if (seconds < 0.25)
         {
             return;
         }
 
-        var speed = (downloaded - item.LastSampleBytes) / seconds;
-        task.SpeedBytesPerSecond = Math.Max(0, speed);
+        var instantSpeed = Math.Max(0, (downloaded - item.LastSampleBytes) / seconds);
+        var smoothedSpeed = item.SmoothedSpeedBytesPerSecond <= 0
+            ? instantSpeed
+            : item.SmoothedSpeedBytesPerSecond * 0.65 + instantSpeed * 0.35;
+        item.SmoothedSpeedBytesPerSecond = smoothedSpeed;
         item.LastSampleTimestamp = now;
         item.LastSampleBytes = downloaded;
-        Raise(task);
+
+        ApplyProgressToTask(item, downloaded, total);
+        item.TaskItem.SpeedBytesPerSecond = smoothedSpeed;
+        Raise(item.TaskItem);
+    }
+
+    private static void ApplyProgressToTask(WorkItem item, long downloaded, long? total)
+    {
+        var task = item.TaskItem;
+        task.DownloadedBytes = downloaded;
+
+        var resolvedTotal = total is > 0 ? total.Value : item.LatestTotalBytes;
+        if (resolvedTotal > 0)
+        {
+            task.TotalBytes = resolvedTotal;
+        }
+    }
+
+    private static void FlushProgress(WorkItem item)
+    {
+        if (item.LatestDownloadedBytes > item.TaskItem.DownloadedBytes
+            || (item.LatestTotalBytes > 0 && item.TaskItem.TotalBytes != item.LatestTotalBytes))
+        {
+            ApplyProgressToTask(
+                item,
+                item.LatestDownloadedBytes,
+                item.LatestTotalBytes > 0 ? item.LatestTotalBytes : null);
+        }
     }
 
     private string ReservePath(DownloadRequest request)
@@ -712,12 +895,11 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _disposed = true;
         _channel.Writer.TryComplete();
 
         List<WorkItem> pending;
@@ -728,7 +910,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
 
         foreach (var item in pending)
         {
-            item.TryCancel();
+            item.TryCancel(out _);
         }
 
         try
@@ -750,7 +932,6 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             _items.Clear();
         }
 
-        _slots.Dispose();
         _shutdown.Dispose();
 
         if (_ownsDownloader)
@@ -788,6 +969,20 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         public long LastSampleTimestamp { get; set; }
 
         public long LastSampleBytes { get; set; }
+
+        public long LatestDownloadedBytes { get; set; }
+
+        public long LatestTotalBytes { get; set; }
+
+        public double SmoothedSpeedBytesPerSecond { get; set; }
+
+        public bool DashVideoCompleted { get; set; }
+
+        public bool DashAudioCompleted { get; set; }
+
+        public long DashVideoBytes { get; set; }
+
+        public long DashAudioBytes { get; set; }
 
         public bool TryBeginProcessing()
         {
@@ -873,14 +1068,21 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
             }
         }
 
-        public bool TryCancel()
+        public bool TryCancel(out bool canceledWhileQueued)
         {
             CancellationTokenSource cts;
+            canceledWhileQueued = false;
             lock (_gate)
             {
                 if (_cts is null)
                 {
                     return false;
+                }
+
+                if (_state == WorkItemState.Queued)
+                {
+                    _state = WorkItemState.CanceledQueued;
+                    canceledWhileQueued = true;
                 }
 
                 cts = _cts;
@@ -940,6 +1142,7 @@ public sealed class DownloadEngine : IAsyncDisposable, IDisposable
         private enum WorkItemState
         {
             Queued,
+            CanceledQueued,
             Processing,
             WorkerDone,
             Removed,

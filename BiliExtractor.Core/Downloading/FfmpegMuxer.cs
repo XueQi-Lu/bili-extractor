@@ -10,6 +10,15 @@ public interface IFfmpegMuxer
         string audioPath,
         string outputPath,
         CancellationToken cancellationToken = default);
+
+    Task RemuxAudioAsync(
+        string inputPath,
+        string outputPath,
+        CancellationToken cancellationToken = default)
+    {
+        File.Move(inputPath, outputPath, overwrite: true);
+        return Task.CompletedTask;
+    }
 }
 
 public sealed class FfmpegMuxer : IFfmpegMuxer
@@ -55,7 +64,53 @@ public sealed class FfmpegMuxer : IFfmpegMuxer
                     $"ffmpeg 合并失败：{DescribeFailure(result.StandardError)}");
             }
 
-            File.Move(temporaryPath, outputPath);
+            File.Move(temporaryPath, outputPath, overwrite: true);
+        }
+        finally
+        {
+            DeleteIfExists(temporaryPath);
+        }
+    }
+
+    public async Task RemuxAudioAsync(
+        string inputPath,
+        string outputPath,
+        CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(inputPath))
+        {
+            throw new BiliException(BiliErrorKind.Mux, "重封装所需的音频文件不存在。");
+        }
+
+        var executable = TryResolveExecutable();
+        if (executable is null)
+        {
+            File.Move(inputPath, outputPath, overwrite: true);
+            return;
+        }
+
+        var temporaryPath = outputPath + ".tmp";
+        var directory = Path.GetDirectoryName(outputPath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        try
+        {
+            var result = await _runner
+                .RunAsync(executable, BuildAudioRemuxArguments(inputPath, temporaryPath), null, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (result.ExitCode == 0 && File.Exists(temporaryPath))
+            {
+                File.Move(temporaryPath, outputPath, overwrite: true);
+                DeleteIfExists(inputPath);
+                return;
+            }
+
+            // 个别特殊编码无法无损重封装时保留原始下载流，避免音频提取失败。
+            File.Move(inputPath, outputPath, overwrite: true);
         }
         finally
         {
@@ -75,10 +130,58 @@ public sealed class FfmpegMuxer : IFfmpegMuxer
             "-map", "0:v:0",
             "-map", "1:a:0",
             "-c", "copy",
+            "-strict", "-2",
             "-movflags", "+faststart",
             "-f", "mp4",
             outputPath,
         };
+
+    public static IReadOnlyList<string> BuildAudioRemuxArguments(string inputPath, string outputPath)
+    {
+        var isFlac = outputPath.EndsWith(".flac", StringComparison.OrdinalIgnoreCase)
+            || outputPath.EndsWith(".flac.tmp", StringComparison.OrdinalIgnoreCase);
+
+        if (isFlac)
+        {
+            return new[]
+            {
+                "-y",
+                "-hide_banner",
+                "-loglevel", "error",
+                "-nostdin",
+                "-i", inputPath,
+                "-vn",
+                "-c", "copy",
+                "-f", "flac",
+                outputPath,
+            };
+        }
+
+        return new[]
+        {
+            "-y",
+            "-hide_banner",
+            "-loglevel", "error",
+            "-nostdin",
+            "-i", inputPath,
+            "-vn",
+            "-c", "copy",
+            "-strict", "-2",
+            "-movflags", "+faststart",
+            "-f", "mp4",
+            outputPath,
+        };
+    }
+
+    private string? TryResolveExecutable()
+    {
+        if (!string.IsNullOrWhiteSpace(_configuredPath))
+        {
+            return File.Exists(_configuredPath) ? _configuredPath : null;
+        }
+
+        return FfmpegLocator.Find();
+    }
 
     private string ResolveExecutable()
     {

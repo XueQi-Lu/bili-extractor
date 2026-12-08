@@ -11,6 +11,7 @@ public static class QualitySelector
         ArgumentNullException.ThrowIfNull(snapshot);
 
         var videos = new List<QualityOption>();
+        var acceptedLabels = new Dictionary<int, string>();
 
         foreach (var accepted in snapshot.AcceptedQualities)
         {
@@ -19,7 +20,13 @@ public static class QualitySelector
                 continue;
             }
 
-            if (!isLoggedIn && accepted.Id > MergedQualityCeiling)
+            if (!string.IsNullOrWhiteSpace(accepted.Label) && !acceptedLabels.ContainsKey(accepted.Id))
+            {
+                acceptedLabels[accepted.Id] = accepted.Label;
+            }
+
+            // 合并 MP4（DURL）仅提供 720P 及以下档位；更高清晰度必须由账号实际拿到的 DASH 流决定。
+            if (accepted.Id > MergedQualityCeiling)
             {
                 continue;
             }
@@ -32,11 +39,6 @@ public static class QualitySelector
             videos.Add(CreateVideoOption(accepted.Id, accepted.Label, StreamMode.Durl, snapshot.DefaultQualityId));
         }
 
-        if (videos.Count == 0 && snapshot.DefaultQualityId > 0)
-        {
-            videos.Add(CreateVideoOption(snapshot.DefaultQualityId, null, StreamMode.Durl, snapshot.DefaultQualityId));
-        }
-
         if (isLoggedIn)
         {
             foreach (var group in snapshot.DashVideos.Where(v => v.QualityId > MergedQualityCeiling).GroupBy(v => v.QualityId))
@@ -47,8 +49,19 @@ public static class QualitySelector
                 }
 
                 var label = group.Select(v => v.Label).FirstOrDefault(l => !string.IsNullOrWhiteSpace(l));
+                if (string.IsNullOrWhiteSpace(label))
+                {
+                    acceptedLabels.TryGetValue(group.Key, out label);
+                }
+
                 videos.Add(CreateVideoOption(group.Key, label, StreamMode.Dash, snapshot.DefaultQualityId));
             }
+        }
+
+        if (videos.Count == 0 && snapshot.DefaultQualityId > 0)
+        {
+            acceptedLabels.TryGetValue(snapshot.DefaultQualityId, out var defaultLabel);
+            videos.Add(CreateVideoOption(snapshot.DefaultQualityId, defaultLabel, StreamMode.Durl, snapshot.DefaultQualityId));
         }
 
         videos.Sort((a, b) => b.Id.CompareTo(a.Id));

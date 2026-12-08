@@ -19,7 +19,13 @@ public sealed partial class DownloadQueueViewModel : ObservableObject, IDisposab
     private readonly Dictionary<string, DownloadTaskViewModel> _taskMap = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _taskKeys = new(StringComparer.Ordinal);
     private readonly HashSet<string> _activeRequestKeys = new(StringComparer.Ordinal);
+    private readonly object _pendingTasksLock = new();
+    private readonly Dictionary<string, DownloadTaskItem> _pendingTasks = new(StringComparer.Ordinal);
+    private bool _flushScheduled;
+    private int _batchDepth;
+    private bool _summaryDirty;
     private QueueFilter _queueFilter = QueueFilter.All;
+    private string _queueLiveSummaryText = string.Empty;
     private bool _disposed;
 
     public DownloadQueueViewModel(
@@ -62,6 +68,10 @@ public sealed partial class DownloadQueueViewModel : ObservableObject, IDisposab
     public string TaskHeader => $"下载队列 · {Tasks.Count} 个任务";
 
     public string TaskStatsText => $"共 {TaskCount} · 进行中 {ActiveTaskCount} · 已完成 {CompletedTaskCount} · 失败 {FailedTaskCount} · 已取消 {CanceledTaskCount}";
+
+    public string QueueLiveSummaryText => _queueLiveSummaryText;
+
+    public bool HasQueueLiveSummary => !string.IsNullOrWhiteSpace(_queueLiveSummaryText);
 
     public bool HasVisibleTasks => VisibleTasks.Count > 0;
 
@@ -147,45 +157,93 @@ public sealed partial class DownloadQueueViewModel : ObservableObject, IDisposab
         var added = 0;
         var skipped = 0;
 
-        foreach (var request in requests)
+        BeginBatch();
+        try
         {
-            var requestKey = RequestKey(request);
-            if (!_activeRequestKeys.Add(requestKey))
+            foreach (var request in requests)
             {
-                skipped++;
-                continue;
-            }
-
-            try
-            {
-                var task = _engine.Enqueue(request);
-                var taskViewModel = CreateTaskViewModel(task);
-                _taskMap[task.Id] = taskViewModel;
-                _taskKeys[task.Id] = requestKey;
-                Tasks.Insert(0, taskViewModel);
-                taskViewModel.Refresh();
-                if (task.IsFinished)
+                var requestKey = RequestKey(request);
+                if (!_activeRequestKeys.Add(requestKey))
                 {
-                    _activeRequestKeys.Remove(requestKey);
+                    skipped++;
+                    continue;
                 }
 
-                added++;
+                try
+                {
+                    var task = _engine.Enqueue(request);
+                    var taskViewModel = CreateTaskViewModel(task);
+                    _taskMap[task.Id] = taskViewModel;
+                    _taskKeys[task.Id] = requestKey;
+                    Tasks.Insert(0, taskViewModel);
+                    taskViewModel.Refresh();
+                    if (task.IsFinished)
+                    {
+                        _activeRequestKeys.Remove(requestKey);
+                    }
+
+                    added++;
+                }
+                catch
+                {
+                    _activeRequestKeys.Remove(requestKey);
+                    throw;
+                }
             }
-            catch
-            {
-                _activeRequestKeys.Remove(requestKey);
-                throw;
-            }
+        }
+        finally
+        {
+            EndBatch();
         }
 
         return (added, skipped);
     }
 
-    [RelayCommand]
+    private bool CanCancelAll() => HasActiveTasks;
+
+    [RelayCommand(CanExecute = nameof(CanCancelAll))]
     private void CancelAll()
     {
         var count = _engine.CancelAll();
         _setStatus(count > 0 ? $"已取消 {count} 个任务。" : "当前没有进行中的任务。");
+    }
+
+    private bool CanRetryAllFailed() => HasFailedTasks;
+
+    [RelayCommand(CanExecute = nameof(CanRetryAllFailed))]
+    private void RetryAllFailed()
+    {
+        var failedTasks = Tasks.Where(task => task.IsFailed).ToList();
+        if (failedTasks.Count == 0)
+        {
+            _setStatus("当前没有可重试的失败任务。");
+            return;
+        }
+
+        var retried = 0;
+        BeginBatch();
+        try
+        {
+            foreach (var failed in failedTasks)
+            {
+                var newTask = _engine.Retry(failed.Id);
+                if (newTask is null)
+                {
+                    continue;
+                }
+
+                ReplaceRetriedTask(failed, newTask);
+                retried++;
+            }
+        }
+        finally
+        {
+            EndBatch();
+        }
+
+        _setStatus(retried > 0
+            ? $"已重新加入 {retried} 个失败任务。"
+            : "当前没有可重试的失败任务。");
     }
 
     private bool CanClearCompleted() => HasCompletedTasks;
@@ -227,9 +285,52 @@ public sealed partial class DownloadQueueViewModel : ObservableObject, IDisposab
             _engine,
             OnTaskRetryStarted,
             _openFile,
-            _openDirectory);
+            _openDirectory,
+            RemoveSingleTask);
+
+    private void RemoveSingleTask(DownloadTaskViewModel task)
+    {
+        if (!task.IsFinished)
+        {
+            return;
+        }
+
+        BeginBatch();
+        try
+        {
+            _taskMap.Remove(task.Id);
+            _engine.RemoveFinished(task.Id);
+            if (_taskKeys.Remove(task.Id, out var key))
+            {
+                _activeRequestKeys.Remove(key);
+            }
+
+            Tasks.Remove(task);
+        }
+        finally
+        {
+            EndBatch();
+        }
+
+        _setStatus("已移除该任务记录，下载文件未删除。");
+    }
 
     private void OnTaskRetryStarted(DownloadTaskViewModel oldViewModel, DownloadTaskItem newTask)
+    {
+        BeginBatch();
+        try
+        {
+            ReplaceRetriedTask(oldViewModel, newTask);
+        }
+        finally
+        {
+            EndBatch();
+        }
+
+        _setStatus("任务已重新加入下载队列。");
+    }
+
+    private void ReplaceRetriedTask(DownloadTaskViewModel oldViewModel, DownloadTaskItem newTask)
     {
         var index = Tasks.IndexOf(oldViewModel);
 
@@ -264,24 +365,34 @@ public sealed partial class DownloadQueueViewModel : ObservableObject, IDisposab
         {
             _activeRequestKeys.Remove(newKey);
         }
-
-        _setStatus("失败任务已重新加入下载队列。");
     }
 
     private int RemoveTaskRecords(Func<DownloadTaskViewModel, bool> predicate)
     {
         var removed = Tasks.Where(predicate).ToList();
-
-        foreach (var task in removed)
+        if (removed.Count == 0)
         {
-            _taskMap.Remove(task.Id);
-            _engine.RemoveFinished(task.Id);
-            if (_taskKeys.Remove(task.Id, out var key))
-            {
-                _activeRequestKeys.Remove(key);
-            }
+            return 0;
+        }
 
-            Tasks.Remove(task);
+        BeginBatch();
+        try
+        {
+            foreach (var task in removed)
+            {
+                _taskMap.Remove(task.Id);
+                _engine.RemoveFinished(task.Id);
+                if (_taskKeys.Remove(task.Id, out var key))
+                {
+                    _activeRequestKeys.Remove(key);
+                }
+
+                Tasks.Remove(task);
+            }
+        }
+        finally
+        {
+            EndBatch();
         }
 
         return removed.Count;
@@ -297,19 +408,79 @@ public sealed partial class DownloadQueueViewModel : ObservableObject, IDisposab
         if (Dispatcher.UIThread.CheckAccess())
         {
             RefreshTask(e.Task);
+            return;
         }
-        else
+
+        var shouldPost = false;
+        lock (_pendingTasksLock)
         {
-            Dispatcher.UIThread.Post(() => RefreshTask(e.Task));
+            if (_disposed)
+            {
+                return;
+            }
+
+            _pendingTasks[e.Task.Id] = e.Task;
+            if (!_flushScheduled)
+            {
+                _flushScheduled = true;
+                shouldPost = true;
+            }
+        }
+
+        if (shouldPost)
+        {
+            Dispatcher.UIThread.Post(FlushPendingTasks);
+        }
+    }
+
+    private void FlushPendingTasks()
+    {
+        List<DownloadTaskItem> batch;
+        lock (_pendingTasksLock)
+        {
+            _flushScheduled = false;
+            if (_disposed || _pendingTasks.Count == 0)
+            {
+                _pendingTasks.Clear();
+                return;
+            }
+
+            batch = new List<DownloadTaskItem>(_pendingTasks.Values);
+            _pendingTasks.Clear();
+        }
+
+        BeginBatch();
+        try
+        {
+            foreach (var task in batch)
+            {
+                RefreshTask(task);
+            }
+        }
+        finally
+        {
+            EndBatch();
         }
     }
 
     private void RefreshTask(DownloadTaskItem task)
     {
-        if (_taskMap.TryGetValue(task.Id, out var viewModel))
+        if (_disposed || !_taskMap.TryGetValue(task.Id, out var viewModel))
+        {
+            return;
+        }
+
+        BeginBatch();
+        try
         {
             viewModel.Refresh();
         }
+        finally
+        {
+            EndBatch();
+        }
+
+        UpdateLiveSummary();
     }
 
     private void OnTasksChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -330,7 +501,7 @@ public sealed partial class DownloadQueueViewModel : ObservableObject, IDisposab
             }
         }
 
-        RefreshQueueSummary();
+        RequestSummaryRefresh();
     }
 
     private void OnTaskPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -348,6 +519,33 @@ public sealed partial class DownloadQueueViewModel : ObservableObject, IDisposab
             && _taskKeys.Remove(task.Id, out var key))
         {
             _activeRequestKeys.Remove(key);
+        }
+
+        RequestSummaryRefresh();
+    }
+
+    private void BeginBatch() => _batchDepth++;
+
+    private void EndBatch()
+    {
+        if (_batchDepth > 0)
+        {
+            _batchDepth--;
+        }
+
+        if (_batchDepth == 0 && _summaryDirty)
+        {
+            _summaryDirty = false;
+            RefreshQueueSummary();
+        }
+    }
+
+    private void RequestSummaryRefresh()
+    {
+        if (_batchDepth > 0)
+        {
+            _summaryDirty = true;
+            return;
         }
 
         RefreshQueueSummary();
@@ -385,19 +583,106 @@ public sealed partial class DownloadQueueViewModel : ObservableObject, IDisposab
         OnPropertyChanged(nameof(HasCanceledTasks));
         OnPropertyChanged(nameof(TaskStatsText));
 
+        CancelAllCommand.NotifyCanExecuteChanged();
+        RetryAllFailedCommand.NotifyCanExecuteChanged();
         ClearCompletedCommand.NotifyCanExecuteChanged();
         ClearFailedCommand.NotifyCanExecuteChanged();
         ClearCanceledCommand.NotifyCanExecuteChanged();
+        UpdateLiveSummary();
         RefreshVisibleTasks();
     }
+
+    private void UpdateLiveSummary()
+    {
+        var totalSpeed = 0d;
+        var totalDownloaded = 0L;
+        var totalExpected = 0L;
+        var hasActive = false;
+
+        foreach (var task in Tasks)
+        {
+            if (!task.IsActive)
+            {
+                continue;
+            }
+
+            hasActive = true;
+            if (task.Item.SpeedBytesPerSecond > 0)
+            {
+                totalSpeed += task.Item.SpeedBytesPerSecond;
+            }
+
+            if (task.Item.TotalBytes > 0)
+            {
+                totalDownloaded += Math.Min(task.Item.DownloadedBytes, task.Item.TotalBytes);
+                totalExpected += task.Item.TotalBytes;
+            }
+        }
+
+        string next;
+        if (!hasActive || (totalSpeed <= 0 && totalExpected <= 0))
+        {
+            next = string.Empty;
+        }
+        else
+        {
+            var speedPart = totalSpeed > 0 ? FormatSpeed(totalSpeed) : string.Empty;
+            var progressPart = totalExpected > 0
+                ? $"总进度 {Math.Clamp(totalDownloaded * 100d / totalExpected, 0, 100):0}%"
+                : string.Empty;
+
+            next = string.IsNullOrEmpty(speedPart)
+                ? progressPart
+                : string.IsNullOrEmpty(progressPart)
+                    ? speedPart
+                    : $"{speedPart} · {progressPart}";
+        }
+
+        if (!string.Equals(_queueLiveSummaryText, next, StringComparison.Ordinal))
+        {
+            _queueLiveSummaryText = next;
+            OnPropertyChanged(nameof(QueueLiveSummaryText));
+            OnPropertyChanged(nameof(HasQueueLiveSummary));
+        }
+    }
+
+    private static string FormatSpeed(double bytesPerSecond) => bytesPerSecond switch
+    {
+        < 1024 => $"{bytesPerSecond:0} B/s",
+        < 1024 * 1024 => $"{bytesPerSecond / 1024d:0.0} KB/s",
+        _ => $"{bytesPerSecond / 1024d / 1024d:0.0} MB/s",
+    };
 
     private void RefreshVisibleTasks()
     {
         var visible = Tasks.Where(MatchesFilter).ToList();
-        VisibleTasks.Clear();
-        foreach (var task in visible)
+        var visibleSet = new HashSet<DownloadTaskViewModel>(visible);
+
+        for (var i = VisibleTasks.Count - 1; i >= 0; i--)
         {
-            VisibleTasks.Add(task);
+            if (!visibleSet.Contains(VisibleTasks[i]))
+            {
+                VisibleTasks.RemoveAt(i);
+            }
+        }
+
+        for (var targetIndex = 0; targetIndex < visible.Count; targetIndex++)
+        {
+            var desired = visible[targetIndex];
+            if (targetIndex < VisibleTasks.Count && ReferenceEquals(VisibleTasks[targetIndex], desired))
+            {
+                continue;
+            }
+
+            var currentIndex = VisibleTasks.IndexOf(desired);
+            if (currentIndex >= 0)
+            {
+                VisibleTasks.Move(currentIndex, targetIndex);
+            }
+            else
+            {
+                VisibleTasks.Insert(targetIndex, desired);
+            }
         }
 
         OnPropertyChanged(nameof(HasVisibleTasks));
@@ -439,5 +724,10 @@ public sealed partial class DownloadQueueViewModel : ObservableObject, IDisposab
         _taskMap.Clear();
         _taskKeys.Clear();
         _activeRequestKeys.Clear();
+        lock (_pendingTasksLock)
+        {
+            _pendingTasks.Clear();
+            _flushScheduled = false;
+        }
     }
 }

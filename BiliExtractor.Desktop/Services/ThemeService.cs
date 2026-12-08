@@ -10,9 +10,12 @@ public static class ThemeService
     {
         if (Application.Current is { } application)
         {
-            application.RequestedThemeVariant = theme == AppTheme.Dark
-                ? ThemeVariant.Dark
-                : ThemeVariant.Light;
+            application.RequestedThemeVariant = theme switch
+            {
+                AppTheme.Dark => ThemeVariant.Dark,
+                AppTheme.System => ThemeVariant.Default,
+                _ => ThemeVariant.Light,
+            };
         }
     }
 }

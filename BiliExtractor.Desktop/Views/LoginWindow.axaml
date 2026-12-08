@@ -12,7 +12,7 @@
         CanResize="False"
         WindowDecorations="None"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaTitleBarHeightHint="44"
+        ExtendClientAreaTitleBarHeightHint="46"
         Background="Transparent"
         TransparencyLevelHint="Transparent"
         TransparencyBackgroundFallback="{DynamicResource AppBackgroundBrush}"
@@ -25,7 +25,7 @@
                 Background="{DynamicResource AppBackgroundBrush}"
                 ClipToBounds="True"
                 BoxShadow="0 5 20 0 #33000000">
-            <Grid RowDefinitions="44,*">
+            <Grid RowDefinitions="46,*">
         <!-- 标题栏内普通交互控件必须标记 ElementRole="User"，否则点击会被标题栏命中测试拦截。 -->
         <Border x:Name="AppTitleBar" Classes="titleBar" WindowDecorationProperties.ElementRole="TitleBar">
             <Grid ColumnDefinitions="*,Auto" Margin="16,0,0,0">
@@ -64,11 +64,15 @@
                                    TextWrapping="Wrap"
                                    TextAlignment="Center" />
 
-                        <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
-                            <Button Content="刷新二维码"
-                                    Command="{Binding RefreshQrCommand}"
+                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                            <Button Command="{Binding RefreshQrCommand}"
                                     Classes="tonal compact"
-                                    AutomationProperties.Name="刷新二维码" />
+                                    AutomationProperties.Name="刷新二维码">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <PathIcon Data="{StaticResource IconRefresh}" Classes="icon small primary" />
+                                    <TextBlock Text="刷新二维码" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                             <Button Content="打开登录页"
                                     Command="{Binding OpenLoginPageCommand}"
                                     Classes="text compact"

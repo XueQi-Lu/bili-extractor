@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using BiliExtractor.Core.Models;
 
@@ -78,7 +79,16 @@ public sealed class SecureCredentialStore : ICredentialStore
                     continue;
                 }
 
-                var credential = JsonSerializer.Deserialize<BiliCredential>(payload, JsonOptions);
+                BiliCredential? credential;
+                try
+                {
+                    credential = JsonSerializer.Deserialize<BiliCredential>(payload, JsonOptions);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(payload);
+                }
+
                 if (credential?.HasSession != true)
                 {
                     continue;
@@ -119,28 +129,35 @@ public sealed class SecureCredentialStore : ICredentialStore
         var payload = JsonSerializer.SerializeToUtf8Bytes(credential, JsonOptions);
         var errors = new List<string>();
 
-        foreach (var backend in _backends)
+        try
         {
-            if (!backend.IsAvailable)
+            foreach (var backend in _backends)
             {
-                continue;
-            }
+                if (!backend.IsAvailable)
+                {
+                    continue;
+                }
 
-            try
-            {
-                await backend.SaveAsync(payload, cancellationToken).ConfigureAwait(false);
-                ActiveBackend = backend.Name;
-                LastError = null;
-                return;
+                try
+                {
+                    await backend.SaveAsync(payload, cancellationToken).ConfigureAwait(false);
+                    ActiveBackend = backend.Name;
+                    LastError = null;
+                    return;
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"{backend.Name}：{ex.Message}");
+                }
             }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                errors.Add($"{backend.Name}：{ex.Message}");
-            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(payload);
         }
 
         LastError = errors.Count > 0 ? string.Join("；", errors) : "没有可用的凭证存储后端。";

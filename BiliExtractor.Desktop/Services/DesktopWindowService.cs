@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using BiliExtractor.Core.Models;
 using BiliExtractor.Core.Services;
@@ -13,6 +14,8 @@ public sealed record LoginResult(bool Succeeded, BiliUser? User);
 public interface IDesktopWindowService
 {
     Task<string?> PickFolderAsync();
+
+    Task<string?> ReadClipboardTextAsync() => Task.FromResult<string?>(null);
 
     Task<LoginResult?> ShowLoginAsync(BiliSession session);
 
@@ -51,6 +54,19 @@ public sealed class DesktopWindowService : IDesktopWindowService
         return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
     }
 
+    public async Task<string?> ReadClipboardTextAsync()
+    {
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(_owner)?.Clipboard;
+            return clipboard is null ? null : await clipboard.TryGetTextAsync();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     public async Task<LoginResult?> ShowLoginAsync(BiliSession session)
     {
         var viewModel = new LoginWindowViewModel(session, this);
@@ -73,18 +89,7 @@ public sealed class DesktopWindowService : IDesktopWindowService
                 Directory.CreateDirectory(path);
             }
 
-            if (OperatingSystem.IsWindows())
-            {
-                StartProcess("explorer.exe", path);
-            }
-            else if (OperatingSystem.IsMacOS())
-            {
-                StartProcess("open", path);
-            }
-            else
-            {
-                StartProcess("xdg-open", path);
-            }
+            StartProcessQuietly(CreateOpenDirectoryStartInfo(path));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -96,15 +101,7 @@ public sealed class DesktopWindowService : IDesktopWindowService
     {
         if (File.Exists(path))
         {
-            if (OperatingSystem.IsWindows())
-            {
-                StartProcess("explorer.exe", "/select," + path);
-            }
-            else
-            {
-                OpenFolder(Path.GetDirectoryName(path) ?? Environment.CurrentDirectory);
-            }
-
+            StartProcessQuietly(CreateRevealFileStartInfo(path));
             return;
         }
 
@@ -129,16 +126,8 @@ public sealed class DesktopWindowService : IDesktopWindowService
 
         try
         {
-            if (OperatingSystem.IsWindows())
-            {
-                StartProcess("explorer.exe", "/select," + path);
-            }
-            else
-            {
-                TryOpenDirectory(Path.GetDirectoryName(path) ?? Environment.CurrentDirectory, out error);
-            }
-
-            return error is null;
+            StartProcessCore(CreateRevealFileStartInfo(path));
+            return true;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -165,19 +154,7 @@ public sealed class DesktopWindowService : IDesktopWindowService
 
         try
         {
-            if (OperatingSystem.IsWindows())
-            {
-                StartProcess("explorer.exe", path);
-            }
-            else if (OperatingSystem.IsMacOS())
-            {
-                StartProcess("open", path);
-            }
-            else
-            {
-                StartProcess("xdg-open", path);
-            }
-
+            StartProcessCore(CreateOpenDirectoryStartInfo(path));
             return true;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -187,7 +164,8 @@ public sealed class DesktopWindowService : IDesktopWindowService
         }
     }
 
-    public void OpenUrl(string url) => StartProcess(url);
+    public void OpenUrl(string url)
+        => StartProcessQuietly(new ProcessStartInfo(url) { UseShellExecute = true });
 
     public void ShutdownForUpdate()
     {
@@ -202,21 +180,59 @@ public sealed class DesktopWindowService : IDesktopWindowService
         }
     }
 
-    private static void StartProcess(string fileName, string? argument = null)
+    internal static ProcessStartInfo CreateRevealFileStartInfo(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            // explorer.exe 的 /select, 开关不能连同路径一起被整体加引号，否则含空格路径无法定位文件。
+            var escaped = path.Replace("\"", "\\\"");
+            return new ProcessStartInfo("explorer.exe")
+            {
+                Arguments = $"/select,\"{escaped}\"",
+                UseShellExecute = false,
+            };
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            var startInfo = new ProcessStartInfo("open") { UseShellExecute = false };
+            startInfo.ArgumentList.Add("-R");
+            startInfo.ArgumentList.Add(path);
+            return startInfo;
+        }
+
+        return CreateOpenDirectoryStartInfo(Path.GetDirectoryName(path) ?? Environment.CurrentDirectory);
+    }
+
+    internal static ProcessStartInfo CreateOpenDirectoryStartInfo(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var startInfo = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+            startInfo.ArgumentList.Add(path);
+            return startInfo;
+        }
+
+        var launcher = OperatingSystem.IsMacOS() ? "open" : "xdg-open";
+        var info = new ProcessStartInfo(launcher) { UseShellExecute = false };
+        info.ArgumentList.Add(path);
+        return info;
+    }
+
+    private static void StartProcessCore(ProcessStartInfo startInfo)
+    {
+        using var process = Process.Start(startInfo);
+        if (process is null)
+        {
+            throw new InvalidOperationException($"未能启动系统程序：{startInfo.FileName}");
+        }
+    }
+
+    private static void StartProcessQuietly(ProcessStartInfo startInfo)
     {
         try
         {
-            var startInfo = new ProcessStartInfo(fileName)
-            {
-                UseShellExecute = true,
-            };
-
-            if (argument is not null)
-            {
-                startInfo.ArgumentList.Add(argument);
-            }
-
-            Process.Start(startInfo);
+            StartProcessCore(startInfo);
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {

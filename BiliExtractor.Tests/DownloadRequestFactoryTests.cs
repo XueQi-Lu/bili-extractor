@@ -102,6 +102,46 @@ public class DownloadRequestFactoryTests
         Assert.Equal(BiliErrorKind.Unsupported, exception.Kind);
     }
 
+    [Fact]
+    public void FromPlayback_RespectsCodecPreferenceAndFallsBackWhenUnavailable()
+    {
+        var (metadata, episode, _) = Fixture();
+        var playback = new PlaybackInfo
+        {
+            DefaultQualityId = 80,
+            VideoQualities = new[]
+            {
+                new QualityOption { Id = 80, Label = "1080P", StreamMode = StreamMode.Dash, IsDefault = true },
+            },
+            AudioQualities = new[]
+            {
+                new AudioQualityOption { Id = 30280, Label = "192K 高品质", Bandwidth = 192_000, IsDefault = true },
+            },
+            DashVideoStreams = new[]
+            {
+                new VideoStreamInfo { QualityId = 80, Url = "https://cdn.example/avc.m4s", CodecId = 7, Codecs = "avc1.640032", Bandwidth = 4_000_000 },
+                new VideoStreamInfo { QualityId = 80, Url = "https://cdn.example/hevc.m4s", CodecId = 12, Codecs = "hev1.1.6.L120", Bandwidth = 2_500_000 },
+            },
+            DashAudioStreams = new[]
+            {
+                new AudioStreamInfo { Id = 30280, Url = "https://cdn.example/a192.m4s", Bandwidth = 192_000 },
+            },
+        };
+
+        var hevc = DownloadRequestFactory.FromPlayback(
+            metadata, episode, playback, 80, codecPreference: VideoCodecPreference.Hevc);
+        Assert.Equal("https://cdn.example/hevc.m4s", hevc.VideoUrl);
+
+        var avc = DownloadRequestFactory.FromPlayback(
+            metadata, episode, playback, 80, codecPreference: VideoCodecPreference.Avc);
+        Assert.Equal("https://cdn.example/avc.m4s", avc.VideoUrl);
+
+        // AV1 不可用时平滑回退到最高码率流
+        var fallback = DownloadRequestFactory.FromPlayback(
+            metadata, episode, playback, 80, codecPreference: VideoCodecPreference.Av1);
+        Assert.Equal("https://cdn.example/avc.m4s", fallback.VideoUrl);
+    }
+
     private static (VideoMetadata Metadata, EpisodeItem Episode, PlaybackInfo Playback) Fixture()
     {
         var metadata = new VideoMetadata

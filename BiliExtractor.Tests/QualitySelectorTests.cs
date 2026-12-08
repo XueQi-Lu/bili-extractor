@@ -82,6 +82,21 @@ public class QualitySelectorTests
     }
 
     [Fact]
+    public void Build_LoggedIn_WithHighAcceptedQualities_UsesDashNotDurlAndDropsUnavailable()
+    {
+        var result = QualitySelector.Build(Snapshot(), isLoggedIn: true);
+
+        Assert.Equal(new[] { 80, 64 }, result.VideoQualities.Select(q => q.Id).ToArray());
+
+        var quality1080 = result.VideoQualities.Single(q => q.Id == 80);
+        Assert.Equal(StreamMode.Dash, quality1080.StreamMode);
+
+        var quality720 = result.VideoQualities.Single(q => q.Id == 64);
+        Assert.Equal(StreamMode.Durl, quality720.StreamMode);
+        Assert.DoesNotContain(result.VideoQualities, q => q.Id == 127);
+    }
+
+    [Fact]
     public void Build_PassesNoticeThrough()
     {
         var result = QualitySelector.Build(Snapshot(), isLoggedIn: true, notice: "高清探测失败");

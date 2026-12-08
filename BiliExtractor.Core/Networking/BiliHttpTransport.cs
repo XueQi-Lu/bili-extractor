@@ -40,11 +40,14 @@ public sealed class BiliHttpTransport : IBiliHttpTransport, IDisposable
     {
         if (handler is null)
         {
-            var httpHandler = new HttpClientHandler
+            var httpHandler = new SocketsHttpHandler
             {
                 CookieContainer = _cookies,
                 AllowAutoRedirect = false,
                 AutomaticDecompression = DecompressionMethods.All,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+                ConnectTimeout = TimeSpan.FromSeconds(15),
+                EnableMultipleHttp2Connections = true,
                 UseProxy = BiliConstants.UseSystemProxy,
             };
             _http = new HttpClient(httpHandler, disposeHandler: true);

@@ -12,92 +12,102 @@
 
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
-                    <Color x:Key="SystemAccentColor">#0B57D0</Color>
-                    <Color x:Key="SystemAccentColorLight1">#2B6FD8</Color>
-                    <Color x:Key="SystemAccentColorLight2">#6A9EEA</Color>
-                    <Color x:Key="SystemAccentColorLight3">#A8C7FA</Color>
-                    <Color x:Key="SystemAccentColorDark1">#0842A0</Color>
-                    <Color x:Key="SystemAccentColorDark2">#06337A</Color>
-                    <Color x:Key="SystemAccentColorDark3">#042654</Color>
+                    <Color x:Key="SystemAccentColor">#0D9488</Color>
+                    <Color x:Key="SystemAccentColorLight1">#14B8A6</Color>
+                    <Color x:Key="SystemAccentColorLight2">#5EEAD4</Color>
+                    <Color x:Key="SystemAccentColorLight3">#99F6E4</Color>
+                    <Color x:Key="SystemAccentColorDark1">#0F766E</Color>
+                    <Color x:Key="SystemAccentColorDark2">#115E59</Color>
+                    <Color x:Key="SystemAccentColorDark3">#134E4A</Color>
 
-                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F8F9FA" />
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F2F7F7" />
                     <SolidColorBrush x:Key="SurfaceCardBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="SurfaceContainerLowBrush" Color="#F1F3F4" />
-                    <SolidColorBrush x:Key="SurfaceVariantBrush" Color="#F1F3F4" />
-                    <SolidColorBrush x:Key="SurfaceVariantStrongBrush" Color="#E8EAED" />
-                    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#E8F0FE" />
-                    <SolidColorBrush x:Key="SurfacePressedBrush" Color="#D3E3FD" />
+                    <SolidColorBrush x:Key="SurfaceContainerLowBrush" Color="#F7FAFA" />
+                    <SolidColorBrush x:Key="SurfaceVariantBrush" Color="#ECF4F4" />
+                    <SolidColorBrush x:Key="SurfaceVariantStrongBrush" Color="#DFECEC" />
+                    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#E6F7F5" />
+                    <SolidColorBrush x:Key="SurfacePressedBrush" Color="#CCFBF1" />
 
-                    <SolidColorBrush x:Key="PrimaryBrush" Color="#0B57D0" />
-                    <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#0842A0" />
-                    <SolidColorBrush x:Key="PrimaryPressedBrush" Color="#06337A" />
+                    <SolidColorBrush x:Key="PrimaryBrush" Color="#0D9488" />
+                    <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#0F766E" />
+                    <SolidColorBrush x:Key="PrimaryPressedBrush" Color="#115E59" />
                     <SolidColorBrush x:Key="OnPrimaryBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="PrimaryContainerBrush" Color="#D3E3FD" />
-                    <SolidColorBrush x:Key="PrimaryContainerHoverBrush" Color="#C2D7FA" />
-                    <SolidColorBrush x:Key="OnPrimaryContainerBrush" Color="#041E49" />
+                    <SolidColorBrush x:Key="PrimaryContainerBrush" Color="#D7F7F2" />
+                    <SolidColorBrush x:Key="PrimaryContainerHoverBrush" Color="#BCEFE7" />
+                    <SolidColorBrush x:Key="OnPrimaryContainerBrush" Color="#0F5C56" />
 
-                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#202124" />
-                    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#5F6368" />
-                    <SolidColorBrush x:Key="OutlineBrush" Color="#DADCE0" />
-                    <SolidColorBrush x:Key="OutlineVariantBrush" Color="#E8EAED" />
+                    <LinearGradientBrush x:Key="LogoGradientBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Color="#14B8A6" Offset="0" />
+                        <GradientStop Color="#0D9488" Offset="1" />
+                    </LinearGradientBrush>
 
-                    <SolidColorBrush x:Key="SuccessContainerBrush" Color="#E6F4EA" />
-                    <SolidColorBrush x:Key="SuccessTextBrush" Color="#137333" />
-                    <SolidColorBrush x:Key="WarningContainerBrush" Color="#FEF7E0" />
-                    <SolidColorBrush x:Key="WarningTextBrush" Color="#B06000" />
-                    <SolidColorBrush x:Key="ErrorContainerBrush" Color="#FCE8E6" />
-                    <SolidColorBrush x:Key="ErrorTextBrush" Color="#C5221F" />
-                    <SolidColorBrush x:Key="NeutralBadgeBrush" Color="#F1F3F4" />
-                    <SolidColorBrush x:Key="NeutralBadgeTextBrush" Color="#5F6368" />
+                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#0F1F24" />
+                    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#566E73" />
+                    <SolidColorBrush x:Key="OutlineBrush" Color="#CBE0DF" />
+                    <SolidColorBrush x:Key="OutlineVariantBrush" Color="#E1EEEE" />
 
-                    <SolidColorBrush x:Key="DotOnlineBrush" Color="#34A853" />
-                    <SolidColorBrush x:Key="DotOfflineBrush" Color="#9AA0A6" />
+                    <SolidColorBrush x:Key="SuccessContainerBrush" Color="#DCFCE7" />
+                    <SolidColorBrush x:Key="SuccessTextBrush" Color="#15803D" />
+                    <SolidColorBrush x:Key="WarningContainerBrush" Color="#FEF3C7" />
+                    <SolidColorBrush x:Key="WarningTextBrush" Color="#B45309" />
+                    <SolidColorBrush x:Key="ErrorContainerBrush" Color="#FEE2E2" />
+                    <SolidColorBrush x:Key="ErrorTextBrush" Color="#DC2626" />
+                    <SolidColorBrush x:Key="NeutralBadgeBrush" Color="#E8F1F1" />
+                    <SolidColorBrush x:Key="NeutralBadgeTextBrush" Color="#566E73" />
+
+                    <SolidColorBrush x:Key="DotOnlineBrush" Color="#10B981" />
+                    <SolidColorBrush x:Key="DotOfflineBrush" Color="#94A3B8" />
                     <SolidColorBrush x:Key="SegmentSelectedBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="QrSurfaceBrush" Color="#FFFFFF" />
                 </ResourceDictionary>
 
                 <ResourceDictionary x:Key="Dark">
-                    <Color x:Key="SystemAccentColor">#A8C7FA</Color>
-                    <Color x:Key="SystemAccentColorLight1">#C2D7FA</Color>
-                    <Color x:Key="SystemAccentColorLight2">#D3E3FD</Color>
-                    <Color x:Key="SystemAccentColorLight3">#E8F0FE</Color>
-                    <Color x:Key="SystemAccentColorDark1">#8AB4F8</Color>
-                    <Color x:Key="SystemAccentColorDark2">#6A9EEA</Color>
-                    <Color x:Key="SystemAccentColorDark3">#4B87D8</Color>
+                    <Color x:Key="SystemAccentColor">#2DD4BF</Color>
+                    <Color x:Key="SystemAccentColorLight1">#5EEAD4</Color>
+                    <Color x:Key="SystemAccentColorLight2">#99F6E4</Color>
+                    <Color x:Key="SystemAccentColorLight3">#CCFBF1</Color>
+                    <Color x:Key="SystemAccentColorDark1">#14B8A6</Color>
+                    <Color x:Key="SystemAccentColorDark2">#0D9488</Color>
+                    <Color x:Key="SystemAccentColorDark3">#0F766E</Color>
 
-                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#131314" />
-                    <SolidColorBrush x:Key="SurfaceCardBrush" Color="#1E1F22" />
-                    <SolidColorBrush x:Key="SurfaceContainerLowBrush" Color="#242528" />
-                    <SolidColorBrush x:Key="SurfaceVariantBrush" Color="#2A2C30" />
-                    <SolidColorBrush x:Key="SurfaceVariantStrongBrush" Color="#35373B" />
-                    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#2F3A4B" />
-                    <SolidColorBrush x:Key="SurfacePressedBrush" Color="#0842A0" />
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#0C1315" />
+                    <SolidColorBrush x:Key="SurfaceCardBrush" Color="#131D20" />
+                    <SolidColorBrush x:Key="SurfaceContainerLowBrush" Color="#182428" />
+                    <SolidColorBrush x:Key="SurfaceVariantBrush" Color="#1E2D32" />
+                    <SolidColorBrush x:Key="SurfaceVariantStrongBrush" Color="#26383E" />
+                    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#163536" />
+                    <SolidColorBrush x:Key="SurfacePressedBrush" Color="#134E4A" />
 
-                    <SolidColorBrush x:Key="PrimaryBrush" Color="#A8C7FA" />
-                    <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#C2D7FA" />
-                    <SolidColorBrush x:Key="PrimaryPressedBrush" Color="#D3E3FD" />
-                    <SolidColorBrush x:Key="OnPrimaryBrush" Color="#062E6F" />
-                    <SolidColorBrush x:Key="PrimaryContainerBrush" Color="#0842A0" />
-                    <SolidColorBrush x:Key="PrimaryContainerHoverBrush" Color="#0B57D0" />
-                    <SolidColorBrush x:Key="OnPrimaryContainerBrush" Color="#D3E3FD" />
+                    <SolidColorBrush x:Key="PrimaryBrush" Color="#2DD4BF" />
+                    <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#5EEAD4" />
+                    <SolidColorBrush x:Key="PrimaryPressedBrush" Color="#14B8A6" />
+                    <SolidColorBrush x:Key="OnPrimaryBrush" Color="#042F2E" />
+                    <SolidColorBrush x:Key="PrimaryContainerBrush" Color="#134E4A" />
+                    <SolidColorBrush x:Key="PrimaryContainerHoverBrush" Color="#115E59" />
+                    <SolidColorBrush x:Key="OnPrimaryContainerBrush" Color="#CCFBF1" />
 
-                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E3E3E3" />
-                    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#9AA0A6" />
-                    <SolidColorBrush x:Key="OutlineBrush" Color="#444746" />
-                    <SolidColorBrush x:Key="OutlineVariantBrush" Color="#3C4043" />
+                    <LinearGradientBrush x:Key="LogoGradientBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Color="#2DD4BF" Offset="0" />
+                        <GradientStop Color="#0D9488" Offset="1" />
+                    </LinearGradientBrush>
 
-                    <SolidColorBrush x:Key="SuccessContainerBrush" Color="#1E3A2B" />
-                    <SolidColorBrush x:Key="SuccessTextBrush" Color="#81C995" />
-                    <SolidColorBrush x:Key="WarningContainerBrush" Color="#3B2F00" />
-                    <SolidColorBrush x:Key="WarningTextBrush" Color="#FDD663" />
-                    <SolidColorBrush x:Key="ErrorContainerBrush" Color="#421B1A" />
-                    <SolidColorBrush x:Key="ErrorTextBrush" Color="#F28B82" />
-                    <SolidColorBrush x:Key="NeutralBadgeBrush" Color="#2A2C30" />
-                    <SolidColorBrush x:Key="NeutralBadgeTextBrush" Color="#9AA0A6" />
+                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#EAF7F6" />
+                    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#8BA6AC" />
+                    <SolidColorBrush x:Key="OutlineBrush" Color="#2B4046" />
+                    <SolidColorBrush x:Key="OutlineVariantBrush" Color="#1F3035" />
 
-                    <SolidColorBrush x:Key="DotOnlineBrush" Color="#81C995" />
-                    <SolidColorBrush x:Key="DotOfflineBrush" Color="#9AA0A6" />
-                    <SolidColorBrush x:Key="SegmentSelectedBrush" Color="#3A3D41" />
+                    <SolidColorBrush x:Key="SuccessContainerBrush" Color="#103628" />
+                    <SolidColorBrush x:Key="SuccessTextBrush" Color="#6EE7B7" />
+                    <SolidColorBrush x:Key="WarningContainerBrush" Color="#3A2A0A" />
+                    <SolidColorBrush x:Key="WarningTextBrush" Color="#FCD34D" />
+                    <SolidColorBrush x:Key="ErrorContainerBrush" Color="#3E181A" />
+                    <SolidColorBrush x:Key="ErrorTextBrush" Color="#FCA5A5" />
+                    <SolidColorBrush x:Key="NeutralBadgeBrush" Color="#1E2D32" />
+                    <SolidColorBrush x:Key="NeutralBadgeTextBrush" Color="#8BA6AC" />
+
+                    <SolidColorBrush x:Key="DotOnlineBrush" Color="#34D399" />
+                    <SolidColorBrush x:Key="DotOfflineBrush" Color="#64748B" />
+                    <SolidColorBrush x:Key="SegmentSelectedBrush" Color="#24373D" />
                     <SolidColorBrush x:Key="QrSurfaceBrush" Color="#FFFFFF" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
@@ -231,7 +241,7 @@
         </Style>
 
         <Style Selector="Border.titleBar">
-            <Setter Property="Height" Value="44" />
+            <Setter Property="Height" Value="46" />
             <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
@@ -240,29 +250,39 @@
         <Style Selector="Border.card">
             <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusCard}" />
-            <Setter Property="Padding" Value="20" />
-            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="18" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BoxShadow" Value="0 2 10 0 #0B0F1F24" />
         </Style>
 
         <Style Selector="Border.subcard">
             <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowBrush}" />
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusInner}" />
-            <Setter Property="Padding" Value="16" />
-            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="14" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style Selector="Border.subcard:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
         </Style>
 
         <Style Selector="Border.taskCard:pointerover">
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
         </Style>
 
         <Style Selector="Border.panel">
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
-            <Setter Property="Padding" Value="12" />
+            <Setter Property="Padding" Value="10" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
         </Style>
 
         <Style Selector="Border.chip">
-            <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
+            <Setter Property="Background" Value="{DynamicResource PrimaryContainerBrush}" />
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}" />
             <Setter Property="Padding" Value="9,3" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -277,7 +297,7 @@
             <Setter Property="Width" Value="36" />
             <Setter Property="Height" Value="36" />
             <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+            <Setter Property="Background" Value="{DynamicResource LogoGradientBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
@@ -295,14 +315,18 @@
 
         <Style Selector="Border.segment">
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
-            <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
-            <Setter Property="Padding" Value="4" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="3" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="HorizontalAlignment" Value="Center" />
         </Style>
 
         <Style Selector="Border.qrSurface">
             <Setter Property="Background" Value="{DynamicResource QrSurfaceBrush}" />
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusInner}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="12" />
         </Style>
 
@@ -458,9 +482,9 @@
 
         <Style Selector="Button.caption">
             <Setter Property="Width" Value="46" />
-            <Setter Property="Height" Value="44" />
+            <Setter Property="Height" Value="45" />
             <Setter Property="MinWidth" Value="46" />
-            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="MinHeight" Value="45" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="CornerRadius" Value="0" />
             <Setter Property="Background" Value="Transparent" />
@@ -560,17 +584,20 @@
         </Style>
 
         <Style Selector="TextBox.search">
-            <Setter Property="Padding" Value="44,12" />
-            <Setter Property="MinHeight" Value="48" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="38,10,12,10" />
+            <Setter Property="MinHeight" Value="44" />
         </Style>
 
         <Style Selector="ComboBox">
-            <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
-            <Setter Property="Padding" Value="10,5" />
-            <Setter Property="MinHeight" Value="38" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="FontSize" Value="12" />
         </Style>
 
         <Style Selector="ComboBox:pointerover">
@@ -615,7 +642,8 @@
         <Style Selector="ProgressBar">
             <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantStrongBrush}" />
-            <Setter Property="MinHeight" Value="4" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="MinHeight" Value="5" />
         </Style>
 
         <Style Selector="Border.badge">

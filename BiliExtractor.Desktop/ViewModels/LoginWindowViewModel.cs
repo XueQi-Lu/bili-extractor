@@ -425,7 +425,8 @@ public sealed partial class LoginWindowViewModel : ObservableObject, IDisposable
     {
         using var generator = new QRCodeGenerator();
         using var data = generator.CreateQrCode(content, QRCodeGenerator.ECCLevel.M);
-        var png = new PngByteQRCode(data).GetGraphic(10);
+        using var qrCode = new PngByteQRCode(data);
+        var png = qrCode.GetGraphic(10);
         using var stream = new MemoryStream(png);
         return new Bitmap(stream);
     }

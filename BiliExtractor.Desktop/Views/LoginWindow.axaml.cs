@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using BiliExtractor.Core.Models;
 using BiliExtractor.Desktop.Services;
 using BiliExtractor.Desktop.ViewModels;
@@ -23,9 +24,28 @@ public partial class LoginWindow : Window
         Opened += OnOpened;
     }
 
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            Close(null);
+            return;
+        }
+
+        base.OnKeyDown(e);
+    }
+
     private async void OnOpened(object? sender, EventArgs e)
     {
-        await _viewModel.InitializeAsync();
+        try
+        {
+            await _viewModel.InitializeAsync();
+        }
+        catch (Exception)
+        {
+            // 登录窗口初始化异常不导致进程崩溃
+        }
     }
 
     private void OnCompleted(BiliUser? user) => Close(new LoginResult(true, user));

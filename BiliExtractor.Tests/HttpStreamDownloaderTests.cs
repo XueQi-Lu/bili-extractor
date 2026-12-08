@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using BiliExtractor.Core.Downloading;
 using BiliExtractor.Core.Models;
 
@@ -367,6 +368,125 @@ public class HttpStreamDownloaderTests
         }
     }
 
+    [Fact]
+    public async Task Resume_SendsRangeHeaderAndAppendsRemainingBytes()
+    {
+        RangeHeaderValue? observedRange = null;
+        var handler = new StubHandler(request =>
+        {
+            observedRange = request.Headers.Range;
+            var content = new StringContent(" world");
+            content.Headers.ContentRange = new ContentRangeHeaderValue(5, 10, 11);
+            return new HttpResponseMessage(HttpStatusCode.PartialContent)
+            {
+                Content = content,
+            };
+        });
+        using var downloader = new HttpStreamDownloader(handler, _ => true);
+        var directory = NewTempDirectory();
+        var part = Path.Combine(directory, "video.mp4.part");
+
+        try
+        {
+            await File.WriteAllTextAsync(part, "hello");
+
+            await downloader.DownloadAsync(
+                new Uri("https://cdn.example/video.mp4"),
+                part,
+                null,
+                resume: true);
+
+            Assert.NotNull(observedRange);
+            Assert.Equal(5, Assert.Single(observedRange!.Ranges).From);
+            Assert.Equal("hello world", await File.ReadAllTextAsync(part));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task Resume_Range416MatchingExistingLength_CompletesWithoutRedownload()
+    {
+        var handler = new StubHandler(_ =>
+        {
+            var content = new ByteArrayContent(Array.Empty<byte>());
+            content.Headers.ContentRange = new ContentRangeHeaderValue(5);
+            return new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable)
+            {
+                Content = content,
+            };
+        });
+        using var downloader = new HttpStreamDownloader(handler, _ => true);
+        var directory = NewTempDirectory();
+        var part = Path.Combine(directory, "video.mp4.part");
+
+        try
+        {
+            await File.WriteAllTextAsync(part, "hello");
+
+            await downloader.DownloadAsync(
+                new Uri("https://cdn.example/video.mp4"),
+                part,
+                null,
+                resume: true);
+
+            Assert.Single(handler.Requests);
+            Assert.Equal("hello", await File.ReadAllTextAsync(part));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task Resume_ServerIgnoresRangeWith200_OverwritesCleanly()
+    {
+        var handler = new StubHandler(_ => Ok(new StringContent("fresh-data")));
+        using var downloader = new HttpStreamDownloader(handler, _ => true);
+        var directory = NewTempDirectory();
+        var part = Path.Combine(directory, "video.mp4.part");
+
+        try
+        {
+            await File.WriteAllTextAsync(part, "stale-prefix");
+
+            await downloader.DownloadAsync(
+                new Uri("https://cdn.example/video.mp4"),
+                part,
+                null,
+                resume: true);
+
+            Assert.Equal("fresh-data", await File.ReadAllTextAsync(part));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task IdleTimeout_ResetsOnActiveChunks()
+    {
+        var handler = new StubHandler(_ => Ok(new StreamContent(new PacedChunkStream(chunks: 4, delayMs: 60))));
+        using var downloader = new HttpStreamDownloader(handler, _ => true, TimeSpan.FromMilliseconds(180));
+        var directory = NewTempDirectory();
+        var target = Path.Combine(directory, "video.mp4");
+
+        try
+        {
+            await downloader.DownloadAsync(new Uri("https://cdn.example/video.mp4"), target, null);
+
+            Assert.Equal("aaaa", await File.ReadAllTextAsync(target));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static Task Download(
         HttpStreamDownloader downloader,
         string url,
@@ -555,6 +675,56 @@ public class HttpStreamDownloaderTests
             Array.Copy(_data, _position, buffer, offset, length);
             _position += length;
             return length;
+        }
+
+        public override void Flush() { }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private sealed class PacedChunkStream : Stream
+    {
+        private readonly int _chunks;
+        private readonly int _delayMs;
+        private int _sent;
+
+        public PacedChunkStream(int chunks, int delayMs)
+        {
+            _chunks = chunks;
+            _delayMs = delayMs;
+        }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => _chunks;
+
+        public override long Position
+        {
+            get => _sent;
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_sent >= _chunks)
+            {
+                return 0;
+            }
+
+            await Task.Delay(_delayMs, cancellationToken);
+            buffer.Span[0] = (byte)'a';
+            _sent++;
+            return 1;
         }
 
         public override void Flush() { }

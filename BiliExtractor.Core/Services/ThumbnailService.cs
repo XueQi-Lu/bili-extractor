@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using SkiaSharp;
@@ -7,11 +9,13 @@ namespace BiliExtractor.Core.Services;
 public sealed class ThumbnailService : IThumbnailService, IDisposable
 {
     private const int JpegQuality = 82;
+    private const int MaxThumbnailBytes = 15 * 1024 * 1024;
 
     private readonly HttpClient _http;
     private readonly bool _ownsHttpClient;
     private readonly string _cacheDirectory;
     private readonly int _maxCacheFiles;
+    private readonly ConcurrentDictionary<string, Lazy<Task<string>>> _inFlight = new(StringComparer.OrdinalIgnoreCase);
 
     public ThumbnailService(HttpClient? httpClient = null, string? cacheDirectory = null, int maxCacheFiles = 256)
     {
@@ -24,13 +28,15 @@ public sealed class ThumbnailService : IThumbnailService, IDisposable
 
         if (httpClient is null)
         {
-            var handler = new HttpClientHandler
+            var handler = new SocketsHttpHandler
             {
                 AllowAutoRedirect = true,
-                AutomaticDecompression = System.Net.DecompressionMethods.All,
+                AutomaticDecompression = DecompressionMethods.All,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+                ConnectTimeout = TimeSpan.FromSeconds(15),
                 UseProxy = Networking.BiliConstants.UseSystemProxy,
             };
-            _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
+            _http = new HttpClient(handler, disposeHandler: true) { Timeout = TimeSpan.FromSeconds(20) };
             _ownsHttpClient = true;
         }
         else
@@ -67,9 +73,40 @@ public sealed class ThumbnailService : IThumbnailService, IDisposable
             return cachePath;
         }
 
+        // 相同封面与尺寸的并发请求复用同一个在途下载与解码任务。
+        var lazy = _inFlight.GetOrAdd(
+            cachePath,
+            _ => new Lazy<Task<string>>(
+                () => FetchAndCacheAsync(uri, cachePath, targetWidth, targetHeight),
+                LazyThreadSafetyMode.ExecutionAndPublication));
+
+        try
+        {
+            return await lazy.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (lazy.IsValueCreated && lazy.Value.IsCompleted)
+            {
+                _inFlight.TryRemove(new KeyValuePair<string, Lazy<Task<string>>>(cachePath, lazy));
+            }
+        }
+    }
+
+    private async Task<string> FetchAndCacheAsync(
+        Uri uri,
+        string cachePath,
+        int targetWidth,
+        int targetHeight)
+    {
+        if (File.Exists(cachePath) && new FileInfo(cachePath).Length > 0)
+        {
+            return cachePath;
+        }
+
         Directory.CreateDirectory(_cacheDirectory);
 
-        var bytes = await _http.GetByteArrayAsync(uri, cancellationToken).ConfigureAwait(false);
+        var bytes = await DownloadImageBytesAsync(uri).ConfigureAwait(false);
         using var thumbnail = CreateThumbnail(bytes, targetWidth, targetHeight);
 
         var temporaryPath = cachePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -104,6 +141,40 @@ public sealed class ThumbnailService : IThumbnailService, IDisposable
                 }
             }
         }
+    }
+
+    private async Task<byte[]> DownloadImageBytesAsync(Uri uri)
+    {
+        using var response = await _http
+            .GetAsync(uri, HttpCompletionOption.ResponseHeadersRead)
+            .ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+
+        if (response.Content.Headers.ContentLength is > MaxThumbnailBytes)
+        {
+            throw new InvalidDataException("封面图片体积超过限制。");
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[16384];
+        while (true)
+        {
+            var read = await stream.ReadAsync(chunk).ConfigureAwait(false);
+            if (read == 0)
+            {
+                break;
+            }
+
+            if (buffer.Length + read > MaxThumbnailBytes)
+            {
+                throw new InvalidDataException("封面图片体积超过限制。");
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
     }
 
     private static SKData CreateThumbnail(byte[] source, int targetWidth, int targetHeight)

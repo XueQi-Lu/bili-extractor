@@ -204,6 +204,74 @@ public class SettingsServiceTests
         }
     }
 
+    [Fact]
+    public void SaveAndLoad_RoundTripsSystemTheme()
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var path = Path.Combine(directory, "settings.json");
+            var service = new SettingsService(path);
+
+            service.Save(new AppSettings { Theme = AppTheme.System });
+            var loaded = service.Load();
+
+            Assert.Equal(AppTheme.System, loaded.Theme);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public void SaveAndLoad_RoundTripsPreferredVideoCodec()
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var path = Path.Combine(directory, "settings.json");
+            var service = new SettingsService(path);
+
+            service.Save(new AppSettings { PreferredVideoCodec = VideoCodecPreference.Hevc });
+            var loaded = service.Load();
+
+            Assert.Equal(VideoCodecPreference.Hevc, loaded.PreferredVideoCodec);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public void AppLogger_WritesAndPrunesExpiredLogs()
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var now = new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+            AppLogger.WriteToDirectory(directory, "INFO", "Test", "hello log", timestamp: now);
+            var activeLog = Path.Combine(directory, "app-20261208.log");
+            Assert.True(File.Exists(activeLog));
+            Assert.Contains("hello log", File.ReadAllText(activeLog));
+
+            var oldLog = Path.Combine(directory, "app-20261101.log");
+            File.WriteAllText(oldLog, "stale");
+            File.SetLastWriteTimeUtc(oldLog, (now - TimeSpan.FromDays(10)).UtcDateTime);
+
+            var removed = AppLogger.PruneOldLogs(directory, TimeSpan.FromDays(7), now);
+
+            Assert.Equal(1, removed);
+            Assert.False(File.Exists(oldLog));
+            Assert.True(File.Exists(activeLog));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static string NewTempDirectory()
     {
         var directory = Path.Combine(

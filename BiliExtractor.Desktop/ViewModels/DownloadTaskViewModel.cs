@@ -12,19 +12,28 @@ public sealed partial class DownloadTaskViewModel : ObservableObject
     private readonly Action<DownloadTaskViewModel, DownloadTaskItem> _onRetryStarted;
     private readonly Action<string> _openPath;
     private readonly Action<string> _openDirectory;
+    private readonly Action<DownloadTaskViewModel>? _onRemove;
+    private DownloadStatus _lastStatus;
+    private BiliErrorKind? _lastErrorKind;
+    private string? _lastErrorMessage;
+    private string? _lastFilePath;
+    private bool _initialized;
+    private bool _isRefreshing;
 
     public DownloadTaskViewModel(
         DownloadTaskItem item,
         DownloadEngine engine,
         Action<DownloadTaskViewModel, DownloadTaskItem> onRetryStarted,
         Action<string> openPath,
-        Action<string> openDirectory)
+        Action<string> openDirectory,
+        Action<DownloadTaskViewModel>? onRemove = null)
     {
         _item = item;
         _engine = engine;
         _onRetryStarted = onRetryStarted;
         _openPath = openPath;
         _openDirectory = openDirectory;
+        _onRemove = onRemove;
         ModeText = item.Mode switch
         {
             ExtractMode.Video => "视频",
@@ -46,9 +55,16 @@ public sealed partial class DownloadTaskViewModel : ObservableObject
 
     public bool HasQualityLabel => !string.IsNullOrWhiteSpace(QualityLabel);
 
+    public string SubtitleText => HasQualityLabel ? $"{ModeText} · {QualityLabel}" : ModeText;
+
+    public string TaskTooltipText => string.IsNullOrWhiteSpace(FileName)
+        ? Title
+        : $"{Title}\n文件：{FileName}";
+
     public DownloadTaskItem Item => _item;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TaskTooltipText))]
     private string _fileName = string.Empty;
 
     [ObservableProperty]
@@ -62,6 +78,10 @@ public sealed partial class DownloadTaskViewModel : ObservableObject
 
     [ObservableProperty]
     private string _speedText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasEta))]
+    private string _etaText = string.Empty;
 
     [ObservableProperty]
     private string? _errorMessage;
@@ -98,6 +118,10 @@ public sealed partial class DownloadTaskViewModel : ObservableObject
 
     public bool IsFinished => IsCompleted || IsFailed || IsCanceled;
 
+    public bool ShowRetry => IsFailed || IsCanceled;
+
+    public bool HasEta => !string.IsNullOrWhiteSpace(EtaText);
+
     public BiliErrorKind? ErrorKind => _item.ErrorKind;
 
     public string ErrorSummary => ErrorMessage is null
@@ -129,33 +153,73 @@ public sealed partial class DownloadTaskViewModel : ObservableObject
 
     public bool CanOpenDirectory => IsFinished && !string.IsNullOrWhiteSpace(FilePath);
 
-    public void Refresh()
+    public bool Refresh()
     {
-        FileName = _item.FileName ?? string.Empty;
-        FilePath = _item.FilePath;
-        StatusText = _item.StatusText;
-        ProgressText = _item.ProgressText;
-        SpeedText = _item.SpeedText;
-        ErrorMessage = _item.ErrorMessage;
-        ProgressPercent = _item.ProgressPercent;
-        RetryCount = _item.RetryCount;
-        IsActive = _item.IsActive;
-        IsQueued = _item.Status == DownloadStatus.Queued;
-        IsDownloading = _item.Status == DownloadStatus.Downloading;
-        IsMerging = _item.Status == DownloadStatus.Merging;
-        IsFailed = _item.Status == DownloadStatus.Failed;
-        IsCompleted = _item.Status == DownloadStatus.Completed;
-        IsCanceled = _item.Status == DownloadStatus.Canceled;
+        var currentStatus = _item.Status;
+        var currentErrorKind = _item.ErrorKind;
+        var currentErrorMessage = _item.ErrorMessage;
+        var currentFilePath = _item.FilePath;
 
-        OnPropertyChanged(nameof(ErrorKind));
-        OnPropertyChanged(nameof(ErrorSummary));
-        OnPropertyChanged(nameof(ErrorDetail));
-        OnPropertyChanged(nameof(NeedsLogin));
-        OnPropertyChanged(nameof(ErrorHint));
-        OnPropertyChanged(nameof(HasErrorHint));
-        NotifyFileCommands();
-        CancelCommand.NotifyCanExecuteChanged();
-        RetryCommand.NotifyCanExecuteChanged();
+        var statusChanged = !_initialized || currentStatus != _lastStatus;
+        var errorChanged = !_initialized
+            || currentErrorKind != _lastErrorKind
+            || !string.Equals(currentErrorMessage, _lastErrorMessage, StringComparison.Ordinal);
+        var filePathChanged = !_initialized
+            || !string.Equals(currentFilePath, _lastFilePath, StringComparison.Ordinal);
+
+        _isRefreshing = true;
+        try
+        {
+            FileName = _item.FileName ?? string.Empty;
+            FilePath = currentFilePath;
+            StatusText = _item.StatusText;
+            ProgressText = _item.ProgressText;
+            SpeedText = _item.SpeedText;
+            EtaText = _item.EtaText;
+            ErrorMessage = currentErrorMessage;
+            ProgressPercent = _item.ProgressPercent;
+            RetryCount = _item.RetryCount;
+
+            if (statusChanged)
+            {
+                IsActive = _item.IsActive;
+                IsQueued = currentStatus == DownloadStatus.Queued;
+                IsDownloading = currentStatus == DownloadStatus.Downloading;
+                IsMerging = currentStatus == DownloadStatus.Merging;
+                IsFailed = currentStatus == DownloadStatus.Failed;
+                IsCompleted = currentStatus == DownloadStatus.Completed;
+                IsCanceled = currentStatus == DownloadStatus.Canceled;
+            }
+        }
+        finally
+        {
+            _isRefreshing = false;
+        }
+
+        _lastStatus = currentStatus;
+        _lastErrorKind = currentErrorKind;
+        _lastErrorMessage = currentErrorMessage;
+        _lastFilePath = currentFilePath;
+        _initialized = true;
+
+        if (errorChanged)
+        {
+            NotifyErrorProperties();
+        }
+
+        if (statusChanged || filePathChanged)
+        {
+            NotifyFileCommands();
+        }
+
+        if (statusChanged)
+        {
+            CancelCommand.NotifyCanExecuteChanged();
+            RetryCommand.NotifyCanExecuteChanged();
+            RemoveCommand.NotifyCanExecuteChanged();
+        }
+
+        return statusChanged;
     }
 
     private bool CanCancel() => IsActive;
@@ -166,7 +230,7 @@ public sealed partial class DownloadTaskViewModel : ObservableObject
         _engine.Cancel(Id);
     }
 
-    private bool CanRetry() => IsFailed && !IsRetrying;
+    private bool CanRetry() => (IsFailed || IsCanceled) && !IsRetrying;
 
     [RelayCommand(CanExecute = nameof(CanRetry))]
     private void Retry()
@@ -192,6 +256,17 @@ public sealed partial class DownloadTaskViewModel : ObservableObject
         finally
         {
             IsRetrying = false;
+        }
+    }
+
+    private bool CanRemove() => IsFinished && _onRemove is not null;
+
+    [RelayCommand(CanExecute = nameof(CanRemove))]
+    private void Remove()
+    {
+        if (CanRemove())
+        {
+            _onRemove!(this);
         }
     }
 
@@ -223,18 +298,51 @@ public sealed partial class DownloadTaskViewModel : ObservableObject
         }
     }
 
-    partial void OnFilePathChanged(string? value) => NotifyFileCommands();
+    partial void OnFilePathChanged(string? value)
+    {
+        if (!_isRefreshing)
+        {
+            NotifyFileCommands();
+        }
+    }
 
-    partial void OnIsCompletedChanged(bool value) => NotifyFileCommands();
+    partial void OnIsCompletedChanged(bool value)
+    {
+        if (!_isRefreshing)
+        {
+            NotifyFileCommands();
+        }
+    }
 
-    partial void OnIsFailedChanged(bool value) => NotifyFileCommands();
+    partial void OnIsFailedChanged(bool value)
+    {
+        if (!_isRefreshing)
+        {
+            NotifyFileCommands();
+        }
+    }
 
-    partial void OnIsCanceledChanged(bool value) => NotifyFileCommands();
+    partial void OnIsCanceledChanged(bool value)
+    {
+        if (!_isRefreshing)
+        {
+            NotifyFileCommands();
+        }
+    }
 
     partial void OnIsRetryingChanged(bool value) => RetryCommand.NotifyCanExecuteChanged();
 
     partial void OnErrorMessageChanged(string? value)
     {
+        if (!_isRefreshing)
+        {
+            NotifyErrorProperties();
+        }
+    }
+
+    private void NotifyErrorProperties()
+    {
+        OnPropertyChanged(nameof(ErrorKind));
         OnPropertyChanged(nameof(ErrorSummary));
         OnPropertyChanged(nameof(ErrorDetail));
         OnPropertyChanged(nameof(NeedsLogin));
@@ -245,9 +353,11 @@ public sealed partial class DownloadTaskViewModel : ObservableObject
     private void NotifyFileCommands()
     {
         OnPropertyChanged(nameof(IsFinished));
+        OnPropertyChanged(nameof(ShowRetry));
         OnPropertyChanged(nameof(CanOpenFile));
         OnPropertyChanged(nameof(CanOpenDirectory));
         OpenFileCommand.NotifyCanExecuteChanged();
         OpenDirectoryCommand.NotifyCanExecuteChanged();
+        RemoveCommand.NotifyCanExecuteChanged();
     }
 }
