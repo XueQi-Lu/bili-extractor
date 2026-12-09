@@ -1,6 +1,10 @@
 using System.Diagnostics;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using BiliExtractor.Core.Models;
 using BiliExtractor.Core.Services;
@@ -20,6 +24,9 @@ public interface IDesktopWindowService
     Task<LoginResult?> ShowLoginAsync(BiliSession session);
 
     Task ShowSettingsAsync(MainWindowViewModel viewModel);
+
+    Task ShowAboutAsync(string versionText, string authorText, string repositoryUrl, string disclaimerText)
+        => Task.CompletedTask;
 
     void OpenFolder(string path);
 
@@ -78,6 +85,140 @@ public sealed class DesktopWindowService : IDesktopWindowService
     {
         var window = new SettingsWindow(viewModel);
         await window.ShowDialog(_owner);
+    }
+
+    public async Task ShowAboutAsync(
+        string versionText,
+        string authorText,
+        string repositoryUrl,
+        string disclaimerText)
+    {
+        var dialog = new Window
+        {
+            Title = "关于与免责声明",
+            Width = 500,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            WindowDecorations = WindowDecorations.BorderOnly,
+        };
+
+        if (Application.Current?.FindResource("StarfieldBackdropBrush") is IBrush backdropBrush)
+        {
+            dialog.Background = backdropBrush;
+        }
+        else if (Application.Current?.FindResource("AppBackgroundBrush") is IBrush fallbackBrush)
+        {
+            dialog.Background = fallbackBrush;
+        }
+
+        var ribbon = new Grid
+        {
+            Height = 4,
+            ColumnDefinitions = new ColumnDefinitions("*,*,*,*"),
+        };
+        string[] spectrum = ["#D93829", "#E87722", "#EBB930", "#2577B5"];
+        for (var i = 0; i < spectrum.Length; i++)
+        {
+            var bar = new Border { Background = Brush.Parse(spectrum[i]) };
+            Grid.SetColumn(bar, i);
+            ribbon.Children.Add(bar);
+        }
+
+        var repoButton = new Button
+        {
+            Content = "访问 GitHub 仓库",
+            MinWidth = 128,
+        };
+        repoButton.Classes.Add("tonal");
+        repoButton.Click += (_, _) => OpenUrl(repositoryUrl);
+
+        var closeButton = new Button
+        {
+            Content = "关闭",
+            MinWidth = 88,
+        };
+        closeButton.Classes.Add("primary");
+        closeButton.Click += (_, _) => dialog.Close();
+
+        dialog.KeyDown += (_, args) =>
+        {
+            if (args.Key == Key.Escape)
+            {
+                dialog.Close();
+            }
+        };
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8,
+        };
+        buttons.Children.Add(repoButton);
+        buttons.Children.Add(closeButton);
+
+        var disclaimerBody = new StackPanel { Spacing = 8 };
+        disclaimerBody.Children.Add(new TextBlock
+        {
+            Text = "免责声明",
+            FontSize = 13,
+            FontWeight = FontWeight.SemiBold,
+        });
+        disclaimerBody.Children.Add(new TextBlock
+        {
+            Text = disclaimerText,
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            LineHeight = 19,
+        });
+
+        var disclaimerPanel = new Border
+        {
+            Padding = new Thickness(12, 10),
+            Child = disclaimerBody,
+        };
+        disclaimerPanel.Classes.Add("panel");
+
+        var contentStack = new StackPanel
+        {
+            Margin = new Thickness(20, 16, 20, 18),
+            Spacing = 10,
+        };
+        contentStack.Children.Add(new TextBlock
+        {
+            Text = "哔哩提取器（原生版）",
+            FontSize = 17,
+            FontWeight = FontWeight.SemiBold,
+        });
+        contentStack.Children.Add(new TextBlock
+        {
+            Text = $"{versionText}  ·  {authorText}",
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        contentStack.Children.Add(disclaimerPanel);
+        contentStack.Children.Add(buttons);
+
+        var root = new Grid
+        {
+            RowDefinitions = new RowDefinitions("4,Auto"),
+        };
+        Grid.SetRow(ribbon, 0);
+        Grid.SetRow(contentStack, 1);
+        root.Children.Add(ribbon);
+        root.Children.Add(contentStack);
+
+        var frame = new Border
+        {
+            Background = Application.Current?.FindResource("SurfaceCardBrush") as IBrush,
+            BorderThickness = new Thickness(1),
+            BorderBrush = Application.Current?.FindResource("OutlineBrush") as IBrush ?? Brushes.Gray,
+            Child = root,
+        };
+
+        dialog.Content = frame;
+        await dialog.ShowDialog(_owner);
     }
 
     public void OpenFolder(string path)

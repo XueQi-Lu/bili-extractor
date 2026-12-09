@@ -371,9 +371,53 @@ public class VideoParsingViewModelTests
         }
     }
 
+    [Fact]
+    public void MainWindowViewModel_AuthorAndDisclaimer_AreExposedAndOpenRepositoryUsesExpectedUrl()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "bili-extractor-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            using var session = NewSession(out _);
+            var settingsService = new SettingsService(Path.Combine(directory, "settings.json"));
+            var settings = new AppSettings { DownloadDirectory = directory, Mode = ExtractMode.Video };
+            var engine = new DownloadEngine(new DownloadEngineOptions
+            {
+                DownloadDirectory = directory,
+                Downloader = new ImmediateDownloader(),
+                Muxer = new FakeMuxer(),
+                MaxRetries = 0,
+                RetryDelay = TimeSpan.Zero,
+            });
+            using var main = new MainWindowViewModel(
+                session,
+                engine,
+                settingsService,
+                settings,
+                new StubThumbnailService());
+
+            var windowService = new ClipboardStubWindowService(null);
+            main.AttachWindowService(windowService);
+
+            Assert.Contains("XueQi-Lu", main.AuthorSummaryText);
+            Assert.Contains("MIT", main.AuthorDetailText);
+            Assert.Contains("1. 本工具仅供个人学习与技术研究", main.DisclaimerText);
+            Assert.Contains("6. 本项目为独立开发", main.DisclaimerText);
+
+            main.OpenRepositoryCommand.Execute(null);
+            Assert.Equal("https://github.com/XueQi-Lu/bili-extractor", windowService.OpenedUrl);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private sealed class ClipboardStubWindowService(string? clipboardText) : IDesktopWindowService
     {
         public string? ClipboardText { get; set; } = clipboardText;
+
+        public string? OpenedUrl { get; private set; }
 
         public Task<string?> PickFolderAsync() => Task.FromResult<string?>(null);
 
@@ -399,7 +443,7 @@ public class VideoParsingViewModelTests
             return true;
         }
 
-        public void OpenUrl(string url) { }
+        public void OpenUrl(string url) => OpenedUrl = url;
 
         public void ShutdownForUpdate() { }
     }

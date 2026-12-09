@@ -80,6 +80,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public string BatchHint => $"每行一个链接，最多 {LinkInputNormalizer.MaxItems} 条，自动去重";
 
+    public string RepositoryUrl => "https://github.com/XueQi-Lu/bili-extractor";
+
+    public string AuthorSummaryText => "作者：XueQi-Lu · MIT License";
+
+    public string AuthorDetailText => "作者 / 维护者：XueQi-Lu（原项目 ailciat） · 开源协议：MIT License";
+
+    public string DisclaimerText =>
+        "1. 本工具仅供个人学习与技术研究，不得用于商业牟利或违法活动。\n"
+        + "2. 下载内容的著作权归原作者及哔哩哔哩平台所有；本工具不托管、不分发第三方内容。\n"
+        + "3. 请遵守《中华人民共和国著作权法》、B 站用户协议及所在地法律法规。\n"
+        + "4. 扫码登录与高频请求可能触发平台风控，相关风险由使用者自行承担。\n"
+        + "5. 软件按“原样”提供，不对下载失败、数据丢失或设备损坏承担担保责任。\n"
+        + "6. 本项目为独立开发，与哔哩哔哩官方无关联、授权或背书。";
+
     [ObservableProperty]
     private string _inputText = string.Empty;
 
@@ -369,6 +383,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (WindowService is not null)
         {
             await WindowService.ShowSettingsAsync(this);
+        }
+    }
+
+    [RelayCommand]
+    private void OpenRepository() => WindowService?.OpenUrl(RepositoryUrl);
+
+    [RelayCommand]
+    private async Task OpenAboutAsync()
+    {
+        if (WindowService is not null)
+        {
+            await WindowService.ShowAboutAsync(
+                Update.CurrentVersionText,
+                AuthorDetailText,
+                RepositoryUrl,
+                DisclaimerText);
         }
     }
 

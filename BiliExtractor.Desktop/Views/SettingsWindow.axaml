@@ -12,7 +12,7 @@
         CanResize="False"
         WindowDecorations="None"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaTitleBarHeightHint="46"
+        ExtendClientAreaTitleBarHeightHint="48"
         Background="Transparent"
         TransparencyLevelHint="Transparent"
         TransparencyBackgroundFallback="{DynamicResource AppBackgroundBrush}"
@@ -21,17 +21,33 @@
 
     <Grid>
         <Border Margin="8"
-                CornerRadius="12"
-                Background="{DynamicResource AppBackgroundBrush}"
+                CornerRadius="10"
+                Background="{DynamicResource StarfieldBackdropBrush}"
                 ClipToBounds="True"
                 BoxShadow="0 5 20 0 #33000000">
-            <Grid RowDefinitions="46,*">
+            <Grid>
+                <Border IsHitTestVisible="False" Background="{DynamicResource StarfieldVignetteBrush}" />
+                <Grid RowDefinitions="3,48,*">
+                <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*">
+                    <Border Grid.Column="0" Background="{DynamicResource ConstellationRedBrush}" />
+                    <Border Grid.Column="1" Background="{DynamicResource ConstellationOrangeBrush}" />
+                    <Border Grid.Column="2" Background="{DynamicResource ConstellationGoldBrush}" />
+                    <Border Grid.Column="3" Background="{DynamicResource ConstellationBlueBrush}" />
+                </Grid>
         <!-- 标题栏内普通交互控件必须标记 ElementRole="User"，否则点击会被标题栏命中测试拦截。 -->
-        <Border x:Name="AppTitleBar" Classes="titleBar" WindowDecorationProperties.ElementRole="TitleBar">
+        <Border Grid.Row="1" x:Name="AppTitleBar" Classes="titleBar" WindowDecorationProperties.ElementRole="TitleBar">
             <Grid ColumnDefinitions="*,Auto" Margin="16,0,0,0">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Border Classes="logo" Width="28" Height="28" CornerRadius="8">
-                        <PathIcon Data="{StaticResource IconSettings}" Classes="icon onPrimary" Width="16" Height="16" />
+                    <Border Classes="logo"
+                            Width="28"
+                            Height="28"
+                            CornerRadius="6"
+                            BorderBrush="{DynamicResource ConstellationGoldBrush}"
+                            BorderThickness="1">
+                        <PathIcon Data="{StaticResource IconConstellation}"
+                                  Foreground="{DynamicResource ConstellationGoldBrush}"
+                                  Width="15"
+                                  Height="15" />
                     </Border>
                     <TextBlock Text="设置" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
@@ -45,8 +61,8 @@
             </Grid>
         </Border>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <Grid Margin="16" RowDefinitions="Auto,Auto,Auto,Auto">
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <Grid Margin="16" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
                 <Border Grid.Row="0" Classes="card" Padding="16,14">
                     <StackPanel Spacing="11">
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -57,12 +73,12 @@
                             <StackPanel Orientation="Horizontal" Spacing="2">
                                 <RadioButton Classes="segment"
                                              GroupName="theme"
-                                             Content="浅色"
+                                             Content="浅色 · 宇航服"
                                              IsChecked="{Binding IsLightTheme}"
                                              AutomationProperties.Name="浅色" />
                                 <RadioButton Classes="segment"
                                              GroupName="theme"
-                                             Content="深色"
+                                             Content="深色 · 深空座舱"
                                              IsChecked="{Binding IsDarkTheme}"
                                              AutomationProperties.Name="深色" />
                                 <RadioButton Classes="segment"
@@ -250,8 +266,38 @@
                     </StackPanel>
                 </Border>
 
+                <Border Grid.Row="4" Classes="card" Margin="0,12,0,0" Padding="16,14">
+                    <StackPanel Spacing="10">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource IconInfo}" Classes="icon primary" />
+                            <TextBlock Text="关于与免责声明" Classes="section" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding AuthorDetailText}"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Button Content="访问 GitHub 开源仓库"
+                                    Command="{Binding OpenRepositoryCommand}"
+                                    Classes="tonal compact"
+                                    AutomationProperties.Name="访问 GitHub 开源仓库" />
+                            <TextBlock Text="{Binding RepositoryUrl}"
+                                       Classes="caption"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Border Classes="panel" Padding="12,10">
+                            <TextBlock Text="{Binding DisclaimerText}"
+                                       Classes="caption"
+                                       TextWrapping="Wrap"
+                                       LineHeight="19" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+
             </Grid>
         </ScrollViewer>
+                </Grid>
             </Grid>
         </Border>
     </Grid>

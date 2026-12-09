@@ -12,7 +12,7 @@
         CanResize="False"
         WindowDecorations="None"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaTitleBarHeightHint="46"
+        ExtendClientAreaTitleBarHeightHint="48"
         Background="Transparent"
         TransparencyLevelHint="Transparent"
         TransparencyBackgroundFallback="{DynamicResource AppBackgroundBrush}"
@@ -21,17 +21,33 @@
 
     <Grid>
         <Border Margin="8"
-                CornerRadius="12"
-                Background="{DynamicResource AppBackgroundBrush}"
+                CornerRadius="10"
+                Background="{DynamicResource StarfieldBackdropBrush}"
                 ClipToBounds="True"
                 BoxShadow="0 5 20 0 #33000000">
-            <Grid RowDefinitions="46,*">
+            <Grid>
+                <Border IsHitTestVisible="False" Background="{DynamicResource StarfieldVignetteBrush}" />
+                <Grid RowDefinitions="3,48,*">
+                <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*">
+                    <Border Grid.Column="0" Background="{DynamicResource ConstellationRedBrush}" />
+                    <Border Grid.Column="1" Background="{DynamicResource ConstellationOrangeBrush}" />
+                    <Border Grid.Column="2" Background="{DynamicResource ConstellationGoldBrush}" />
+                    <Border Grid.Column="3" Background="{DynamicResource ConstellationBlueBrush}" />
+                </Grid>
         <!-- 标题栏内普通交互控件必须标记 ElementRole="User"，否则点击会被标题栏命中测试拦截。 -->
-        <Border x:Name="AppTitleBar" Classes="titleBar" WindowDecorationProperties.ElementRole="TitleBar">
+        <Border Grid.Row="1" x:Name="AppTitleBar" Classes="titleBar" WindowDecorationProperties.ElementRole="TitleBar">
             <Grid ColumnDefinitions="*,Auto" Margin="16,0,0,0">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Border Classes="logo" Width="28" Height="28" CornerRadius="8">
-                        <PathIcon Data="{StaticResource IconLink}" Classes="icon onPrimary" Width="16" Height="16" />
+                    <Border Classes="logo"
+                            Width="28"
+                            Height="28"
+                            CornerRadius="6"
+                            BorderBrush="{DynamicResource ConstellationGoldBrush}"
+                            BorderThickness="1">
+                        <PathIcon Data="{StaticResource IconConstellation}"
+                                  Foreground="{DynamicResource ConstellationGoldBrush}"
+                                  Width="15"
+                                  Height="15" />
                     </Border>
                     <TextBlock Text="登录哔哩哔哩" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
@@ -45,7 +61,7 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1" Margin="20,14,20,20" ColumnDefinitions="320,*">
+        <Grid Grid.Row="2" Margin="20,14,20,20" ColumnDefinitions="320,*">
             <Border Grid.Column="0" Classes="card" Margin="0,0,8,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="14">
@@ -122,6 +138,7 @@
                 </ScrollViewer>
             </Border>
         </Grid>
+                </Grid>
             </Grid>
         </Border>
     </Grid>

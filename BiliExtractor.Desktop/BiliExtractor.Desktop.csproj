@@ -22,6 +22,8 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\app.png" />
+    <AvaloniaResource Include="Assets\starfield-dark.jpg" />
+    <AvaloniaResource Include="Assets\starfield-light.jpg" />
   </ItemGroup>
 
   <ItemGroup>
