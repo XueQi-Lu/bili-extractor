@@ -168,4 +168,4 @@ Avalonia 12.2 的 XAML analyzer 需要 Roslyn 4.14；运行应用的用户不需
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
-[MITNC-1.0](LICENSE)（MIT + NO CLAUDE，排除 Anthropic, PBC；source-available，非 OSI 开源） © 2026 ailciat
+[MITNC-1.0](LICENSE)（MIT + NO CLAUDE，排除 Anthropic, PBC；source-available，非 OSI 开源） © 2026 XueQi-Lu
