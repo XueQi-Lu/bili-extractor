@@ -1,7 +1,7 @@
 # 哔哩提取器（原生版）
 
 [![Native .NET CI](https://github.com/XueQi-Lu/bili-extractor/actions/workflows/dotnet-ci.yml/badge.svg)](https://github.com/XueQi-Lu/bili-extractor/actions/workflows/dotnet-ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-1976d2.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 哔哩提取器是一个 Windows 桌面工具：粘贴 B 站链接，将视频、音频或封面保存到本机。当前仓库只包含 **Avalonia 12 + .NET 8 原生桌面版**，不依赖浏览器或本地 Web 服务。
 
@@ -166,4 +166,6 @@ Avalonia 12.2 的 XAML analyzer 需要 Roslyn 4.14；运行应用的用户不需
 
 ## 许可证
 
-[MIT](LICENSE) © 2026 ailciat
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
+[MITNC-1.0](LICENSE)（MIT + NO CLAUDE，排除 Anthropic, PBC；source-available，非 OSI 开源） © 2026 ailciat
